@@ -3,7 +3,7 @@
 **A self-hosted stock dashboard, trading journal, and algo trading built on Alpaca.**
 
 
-> **Changelog:** [CHANGELOG.md](CHANGELOG.md) lists every release, the dashboard and the Algo Trader together. Latest: 3.5.2.
+> **Changelog:** [CHANGELOG.md](CHANGELOG.md) lists every release, the dashboard and the Algo Trader together. Latest: 3.5.3.
 
 > **Public demo:** https://demo.openstock-trading.com/ runs the same interface on simulated data. No broker is contacted. Settings are read-only and research runs are disabled there.
 
@@ -14,7 +14,6 @@
 
 ## Documentation
 
-- [Changelog](CHANGELOG.md): every release, dashboard and Algo Trader together.
 - Dashboard: [features](docs/features.md), [configuration](docs/configuration.md), [monitoring](docs/monitoring.md), [API](docs/api.md), [architecture](docs/architecture.md), [deployment](DEPLOY.md).
 - Algo Trader: [setup](algo-trader/docs/setup.md), [scheduled automations](algo-trader/docs/automations.md), [operations](algo-trader/docs/operations.md), [research and configuration](algo-trader/docs/research-and-config.md), [options trading](algo-trader/docs/options_trading.md), [options research](algo-trader/docs/options_research.md), [LLM-driven strategy](algo-trader/docs/llm_driven_strategy.md), [adaptive research](algo-trader/docs/adaptive_research.md).
 
@@ -57,8 +56,7 @@ Check the setup at any time with `curl -s http://127.0.0.1:3000/api/demo-status`
   <img width="1000" alt="Equity" src="https://github.com/user-attachments/assets/aff7722f-1e91-473c-abab-958bc9ff8b33" />
 
 
-The Algo Trader is a research and paper-trading engine: a rule-based equity coordinator with a regime committee, a separate options paper account and a momentum paper account.
-It comes with an equity and options research lab with walk-forward validation and nightly full history simulation runs.
+The Algo Trader includes a rule-based equity coordinator with a regime committee, separate options and momentum paper accounts, and equity and options research labs with walk-forward validation and nightly full-history simulations. Equity orders default to paper; live trading requires explicit configuration.
 
   <img width="1000" alt="Momentum" src="https://github.com/user-attachments/assets/eb74da67-3f3b-4113-8a2a-430da68ad922" />
 
@@ -172,7 +170,7 @@ Prices, amounts and performance values are shown rounded to two decimals. Journa
 
   <img width="1000" alt="Algo-Performance" src="https://github.com/user-attachments/assets/39136276-48c6-452b-8795-de5a7604d480"/>
 
-- **Research Lab:** Shows nightly research history and provides manual research and refining option.
+- **Research Lab:** Shows nightly research history and lets you start equity and options research runs.
 
   <img width="1000" alt="Research" src="https://github.com/user-attachments/assets/287d75c0-c1cb-4ffe-9840-0490c4167d8c"/>
   <img width="1000" alt="Research" src="https://github.com/user-attachments/assets/44c120a7-ad5c-4c82-9241-1a0d54b77a8e" />
@@ -184,38 +182,6 @@ Prices, amounts and performance values are shown rounded to two decimals. Journa
 
 
 
-## What's inside
-
-| Area | What it does | Read more |
-|------|--------------|-----------|
-| Demo mode | Full interface on simulated data, no broker | [Demo mode](docs/demo-mode.md) |
-| Dashboard | Alpaca USD quotes, alert levels, price-history charts | [Features](docs/features.md) |
-| Monitoring | One-shot cycle checks BUY and SELL levels; alerts fire once per episode via Telegram | [Monitoring](docs/monitoring.md) |
-| Trading journal | Alpaca balances, positions and fills; capital events kept apart from P/L | [Features](docs/features.md) |
-| Analytics | P/L, risk, equity curve, drawdown, per-stock performance | [Performance data](docs/performance-data.md) |
-| Manual limit orders | Limit orders from alert levels; paper by default | [Features](docs/features.md) |
-| Algo Trader | Systematic equity and options research with paper execution | [algo-trader/](algo-trader/docs/setup.md) |
-| Changelog | Every release, dashboard and Algo Trader together | [CHANGELOG.md](CHANGELOG.md) |
-| Configuration | Environment variables, price sources, watchlist migration | [Configuration](docs/configuration.md) |
-| API | Endpoints for the dashboard, journal, orders and health | [API](docs/api.md) |
-| Architecture | Layout, server construction, tests | [Architecture](docs/architecture.md) |
-| Deployment | systemd, Tailscale, Telegram credentials | [DEPLOY.md](DEPLOY.md) |
-| History | Authors and AI-assisted commits | [Project history](docs/project-history.md) |
-
-## Features at a glance
-
-- **Alerts that fire once.** Each level queues one alert in a durable outbox. The outbox retries delivery and never sends twice.
-- **A journal that never invents P/L.** Deposits and withdrawals are tracked separately from trading results.
-- **Figures that admit missing data.** Metrics show `N/A` or `Insufficient data` until enough history exists.
-
-Screenshots of every screen are in [Features](docs/features.md).
-
 ## License and credits
 
-OpenStock's own code is licensed under the ISC licence ([LICENSE](LICENSE)).
-
-The Algo Trader in [algo-trader/](algo-trader/) is MIT-licensed ([its LICENSE](algo-trader/LICENSE)). 
-It builds on [virattt/ai-hedge-fund](https://github.com/virattt/ai-hedge-fund), an MIT-licensed project by Virat Singh (© 2024). 
-That MIT notice is kept in the subtree's LICENSE. 
-The Algo Trader's setup is in [algo-trader/docs/setup.md](algo-trader/docs/setup.md).
-
+OpenStock is licensed under the MIT License ([LICENSE](LICENSE)). The Algo Trader in [algo-trader/](algo-trader/) retains its own MIT license and upstream notice for [virattt/ai-hedge-fund](https://github.com/virattt/ai-hedge-fund). See [Algo setup](algo-trader/docs/setup.md).

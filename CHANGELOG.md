@@ -2,41 +2,6 @@
 
 All notable changes to OpenStock, including the Algo Trader. Each release lists its dashboard changes and its Algo Trader changes.
 
-## Unreleased
-
-### Added
-
-- Options: a rolling drawdown gate. New entries stop when the options account is 8% or more below its highest close over the last 20 sessions (`max_rolling_drawdown_pct`, `rolling_drawdown_sessions`).
-- Strategy tags on rule order IDs, so broker orders can be attributed to a strategy.
-
-- Options research history shows net P/L, trades, worst drawdown and per-sleeve results for each nightly run. Runs without stored KPIs compute them from their replays. The Profitable and Losing filters use net P/L.
-- Options lab runs show replay progress while an underlying replays, so the bar moves during a run.
-- The daily Alpaca option capture keeps every listed strike within 60 days to expiry, not 20 per side, so the forward history has the wings that the 10 to 20 delta legs need.
-- Passive entries time out: an entry still unfilled after 15 minutes is cancelled. The ticker returns to flat without the strategy cooldown, once the broker confirms the cancel and no shares are held.
-- A timed-out entry is retried once, on the same signal bar, at the 10 bp entry band, and only if the market is still inside the band. Otherwise the signal is spent.
-- Coordinator capacity rejections log the limits behind them (room, gross, group and tier usage), so a blocked buy can be explained from the log.
-
-### Changed
-
-- ThetaData history backfill collects every listed strike (no strike window; `THETA_STRIKE_RANGE` defaults to `max`) into `data/options/research/theta-max`. It replaces each symbol's stored Theta history only once that symbol's full history is complete. Partial and recent-only compiles never replace stored history. A new OpenStock install gets the same full history from its initial backfill. The 20-per-side history it replaces stays in `data/options/research/theta` until removed.
-- Options risk is options-only. The equity account's equity and stock positions no longer feed the options limits, and the six "combined" limit messages are renamed "options ...". The same-account safety check remains.
-- Options defined-loss budget (`max_total_defined_risk_pct`) is 60% of options equity, up from 10%. The per-trade, margin, delta, vega, gamma, theta and stress limits still apply.
-- The options daily loss limit (2%) is removed; the rolling drawdown gate replaces it.
-- Equity research history shows the portfolio return. The promoted and staged labels are removed.
-- Options exposure no longer counts toward the equity book's gross and net limits. The options delta overlay that was wired into the equity coordinator is removed.
-- The cash-proxy ETF (SGOV) is cash. It is left out of scan positions and orders, and its value counts as free cash in the risk account.
-- `cash_reserve.max_proxy_pct` is 0.85 (was 0.80).
-- A sell of a fractional position sells the whole available quantity. The separate asset-eligibility checks are removed; Alpaca decides on the order.
-- A pending entry blocks only its own ticker. It no longer pauses every new entry in the book.
-
-### Fixed
-
-- An unfilled passive buy blocked every new entry in the book until the close. Pending orders now block only their own ticker, and stale passive entries are cancelled after 15 minutes.
-- Equity buys were refused for capacity because a stale options delta (about $35k on a day-old snapshot) was counted in the equity gross limit. It is no longer counted.
-- Idle cash above the 80% SGOV cap was not parked. The cap is now 85%, so the reserve buys with the spare cash.
-- The options research history had no P/L for nightly reports written before simulation KPIs were stored. P/L is now derived from their replays.
-- The options lab progress bar stayed at 0% until a replay finished. Replays now report progress while they run.
-
 ## 3.5.3 - 2026-11-15
 
 ### Added
