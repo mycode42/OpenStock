@@ -68,6 +68,22 @@ _OCC_LIKE = re.compile(r"^[A-Z0-9.]{1,6}\d{6}[CP]\d{8}$")
 _US_EQUITY_TZ = ZoneInfo("America/New_York")
 
 
+def _live_options_underlyings() -> list[str]:
+    """Underlyings for every options strategy: the live eligible universe, the same names the equity book trades.
+
+    If the selection is stale or too small, the list is empty and no new options entries open
+    (existing positions are still managed).
+    """
+    from options.research.universe_selection import EligibleUniverseError
+    from strategies.universe import selected_universe
+
+    try:
+        return [str(symbol).upper() for symbol in selected_universe()["tickers"]]
+    except EligibleUniverseError as exc:
+        LOG.warning("options entries paused: %s", exc)
+        return []
+
+
 def _serialized_options_account(function):
     """Serialize paper scans by account so order sizing cannot race another run."""
     @wraps(function)
@@ -100,14 +116,11 @@ def _state_regime() -> tuple[str, str]:
 
 
 def _load_directional_equity_signals(
-    *, config: dict, now: datetime,
+    *, config: dict, now: datetime, selected_underlyings: list[str],
 ) -> tuple[dict[str, dict], dict]:
     """Use only fresh, healthy Algo entry signals as options overlay inputs."""
-    configured = config.get("underlyings")
-    if not isinstance(configured, list):
-        configured = [config.get("underlying", "SPY")]
     underlyings = {
-        str(symbol).strip().upper() for symbol in configured if str(symbol).strip()
+        str(symbol).strip().upper() for symbol in selected_underlyings if str(symbol).strip()
     }
     diagnostics = {
         "source": "algo_state.strategy_portfolio.last_signals",
@@ -1006,8 +1019,7 @@ def run_paper_cycle(
         long_volatility_config.get("enabled", True)
         and long_volatility_config.get("bootstrap_iv_history_from_theta", True)
     ):
-        for symbol in long_volatility_config.get("underlyings", ["SPY"]):
-            symbol = str(symbol).upper()
+        for symbol in _live_options_underlyings():
             try:
                 iv_history_bootstrap[symbol] = seed_theta_iv_history(
                     journal,
@@ -1038,8 +1050,9 @@ def run_paper_cycle(
             "min_open_interest": config["min_open_interest"],
             "regime_risk_multipliers": config.get("regime_risk_multipliers", {}),
         }
+        vrp_underlyings = _live_options_underlyings()
         vrp_diagnostics = {"underlyings": {}, "max_entries_per_day": vrp_config.get("max_entries_per_day", 1), "feed": feed}
-        for symbol in vrp_config.get("underlyings", [vrp_config.get("underlying", "SPY")]):
+        for symbol in vrp_underlyings:
             symbol = str(symbol).upper()
             try:
                 vrp_chain = provider.get_chain(
@@ -1078,13 +1091,12 @@ def run_paper_cycle(
         **config["directional_overlay"],
         "regime_risk_multipliers": config.get("regime_risk_multipliers", {}),
     }
+    directional_underlyings = _live_options_underlyings()
     directional_signals, directional_source_diagnostics = _load_directional_equity_signals(
-        config=directional_config, now=now,
+        config=directional_config, now=now, selected_underlyings=directional_underlyings,
     ) if directional_config.get("enabled", False) else ({}, {
         "source": "algo_state.strategy_portfolio.last_signals",
-        "underlyings": directional_config.get(
-            "underlyings", [directional_config.get("underlying", "SPY")],
-        ),
+        "underlyings": directional_underlyings,
         "status": "disabled",
         "selected_symbols": [],
         "candidate_count": 0,
@@ -1153,9 +1165,9 @@ def run_paper_cycle(
         history_rows = journal.rows("iv_history")
         lookback = int(long_volatility_config.get("iv_percentile_lookback_sessions", 252))
         minimum_samples = int(long_volatility_config.get("iv_rank_min_samples", 20))
-        sleeve = LongVolatilitySleeve(long_volatility_config)
-        for symbol in long_volatility_config.get("underlyings", ["SPY"]):
-            symbol = str(symbol).upper()
+        long_volatility_underlyings = _live_options_underlyings()
+        sleeve = LongVolatilitySleeve({**long_volatility_config, "underlyings": long_volatility_underlyings})
+        for symbol in long_volatility_underlyings:
             try:
                 style = long_volatility_config.get("exercise_style_by_underlying", {}).get(symbol, "american")
                 chain = provider.get_chain(
@@ -1240,7 +1252,7 @@ def run_paper_cycle(
                 LOG.warning("Options long-volatility sleeve could not build %s: %s", symbol, type(exc).__name__)
     diagnostics["long_volatility"] = long_volatility_diagnostics
 
-    recommendations, ai_status = _load_ai_recommendations()
+    recommendations, ai_status = _load_ai_recommendations(set(_live_options_underlyings()))
     event_config = {
         **config["llm_driven"],
         "regime_risk_multipliers": config.get("regime_risk_multipliers", {}),

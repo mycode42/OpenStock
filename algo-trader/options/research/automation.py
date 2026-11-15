@@ -256,6 +256,16 @@ def _input_fingerprint(paths: dict[str, Path], *, config_hash: str, data_marks: 
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def _return_improvement(baseline: object, tuned: object) -> str:
+    """Relative return improvement over the baseline, or the gap in points if the baseline is not positive."""
+    if baseline is None or tuned is None:
+        return "n/a"
+    base, new = float(baseline), float(tuned)
+    if base > 0:
+        return f"{(new - base) / base:+.1%}"
+    return f"n/a (baseline {base:.2%}; {(new - base) * 100:+.2f} pts)"
+
+
 SIMULATION_LABELS = {"vrp": "Volatility risk premium", "long_volatility": "Long volatility"}
 
 
@@ -516,9 +526,9 @@ def run_automated_options_research(
         )
         for symbol in underlyings
     }
-    configured_fold_workers = config.get("parallel_workers", 1)
+    configured_fold_workers = config.get("search", {}).get("parallel_workers", 1)
     if isinstance(configured_fold_workers, bool) or not isinstance(configured_fold_workers, int) or configured_fold_workers < 1:
-        raise ValueError("parallel_workers must be a positive integer")
+        raise ValueError("search.parallel_workers must be a positive integer")
     if workers is not None and (isinstance(workers, bool) or not isinstance(workers, int) or workers < 1):
         raise ValueError("workers must be a positive integer")
     available_cpus = available_cpu_count()
@@ -685,6 +695,9 @@ def run_automated_options_research(
             )
         except Exception as exc:
             portfolio_error = f"{type(exc).__name__}: {exc}"
+        if portfolio_replay and portfolio_replay.get("trades"):
+            # Trades live in SQLite; the JSON report keeps only the summary.
+            OptionsResearchArtifactStore().store_trades(run_id, portfolio_replay["trades"])
         if portfolio_error:
             status = "partial_error"
             strategies_report = {strategy: {"status": "error", "error": portfolio_error} for strategy in strategies}

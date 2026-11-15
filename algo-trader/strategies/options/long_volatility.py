@@ -15,7 +15,7 @@ from typing import Iterable
 
 from options.data import OptionChain, realized_volatility
 from options.models import OptionSignal, OptionStructure
-from options.structures import straddle, strangle
+from options.structures import long_call, straddle, strangle
 from strategies.options.base import (
     OptionsStrategyContext,
     choose_expiration,
@@ -100,8 +100,8 @@ def atm_implied_volatility(chain: OptionChain, config: dict) -> float | None:
     return chain.cached_derived(key, calculate)
 
 
-def build_long_volatility_structure(chain: OptionChain, config: dict) -> OptionStructure | None:
-    """Build one same-expiration long strangle or straddle from liquid quotes."""
+def build_long_volatility_structure(chain: OptionChain, config: dict, *, single_call: bool = False) -> OptionStructure | None:
+    """Build one same-expiration long strangle or straddle, or a single long call when single_call is set."""
     expiration = choose_expiration(
         chain,
         min_dte=int(config.get("min_dte", 7)),
@@ -115,7 +115,15 @@ def build_long_volatility_structure(chain: OptionChain, config: dict) -> OptionS
     puts = [row for row in rows if row.contract.right == "put"]
     kind = str(config.get("structure", "strangle")).strip().lower()
     try:
-        if kind == "straddle":
+        if single_call:
+            call = nearest_delta(
+                calls, float(config.get("otm_delta", 0.25)),
+                predicate=lambda row: row.contract.strike > chain.spot,
+            )
+            if call is None:
+                return None
+            structure = long_call(call.as_leg("buy"), name=LongVolatilitySleeve.strategy_id)
+        elif kind == "straddle":
             call_by_strike = {row.contract.strike: row for row in calls}
             put_by_strike = {row.contract.strike: row for row in puts}
             common = set(call_by_strike) & set(put_by_strike)
@@ -206,6 +214,12 @@ class LongVolatilitySleeve:
     def _activation(self, context: OptionsStrategyContext) -> tuple[bool, float, str]:
         regime = str(context.regime or "unknown").lower()
         volatility_state = str(context.volatility_state or "unknown").lower()
+        excluded = {str(value).lower() for value in self.config.get("excluded_regimes", [])}
+        if regime in excluded:
+            return False, 0.0, f"regime {regime} excluded by configuration"
+        call_only = {str(value).lower() for value in self.config.get("call_only_regimes", [])}
+        if call_only and regime not in call_only:
+            return False, 0.0, f"regime {regime} outside call-only regimes"
         allowed = {str(value).lower() for value in self.config.get("allowed_regimes", ["volatile"])}
         if "volatile" in allowed and "volatile" in {regime, volatility_state}:
             weight = regime_risk_multiplier(self.config, "volatile")
@@ -228,9 +242,11 @@ class LongVolatilitySleeve:
         if not self.config.get("enabled", True):
             return None
         chain = context.chain
-        underlyings = {str(value).upper() for value in self.config.get("underlyings", ["SPY"])}
-        if chain.underlying.upper() not in underlyings:
-            return None
+        # The caller passes the underlyings it may trade; without a list the sleeve does not restrict them.
+        if "underlyings" in self.config:
+            underlyings = {str(value).upper() for value in self.config["underlyings"]}
+            if chain.underlying.upper() not in underlyings:
+                return None
         activated, weight, activation_reason = self._activation(context)
         if not activated:
             return None
@@ -258,7 +274,9 @@ class LongVolatilitySleeve:
             if current_iv is None or realized <= 0 or current_iv / realized > float(maximum_iv_rv_ratio):
                 return None
 
-        structure = build_long_volatility_structure(chain, self.config)
+        structure = build_long_volatility_structure(
+            chain, self.config, single_call=bool(self.config.get("call_only_regimes")),
+        )
         if structure is None:
             return None
         # A threshold-triggered entry uses an explicit reduced risk weight.

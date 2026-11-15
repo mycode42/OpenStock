@@ -511,6 +511,10 @@ def build_eligible_cache(
             row["soft_reason"] = "ranked_out_max_eligible_tickers"
         elif row.get("eligible"):
             row["soft_reason"] = "selected"
+    _record_membership_session(
+        OptionsHistoryStore(db_path), session=target, raw_metrics=raw_metrics, selected=selected,
+        rules=rules, universe_payload=universe_payload,
+    )
     result = {
         "schema": "options_eligible_universe_v1",
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -534,6 +538,30 @@ def build_eligible_cache(
     OptionsHistoryStore(db_path).write_eligible_snapshot(result)
     result["snapshot_location"] = f"{db_path}#{target}#{result['rules_sha256']}"
     return result
+
+
+def _record_membership_session(
+    store: OptionsHistoryStore, *, session: str, raw_metrics: list[dict], selected: list[dict],
+    rules: dict, universe_payload: dict,
+) -> int:
+    """Store one session's selector decisions as point-in-time membership; a session already stored is left alone."""
+    rules_sha = _rules_hash(rules)
+    if store.membership_session_stored(session, rules_sha):
+        return 0
+    rank = {row["ticker"]: index + 1 for index, row in enumerate(selected)}
+    selected_set = set(rank)
+    rows = [
+        (
+            session, metric["ticker"], rules_sha, int(metric["hard_eligible"]),
+            int(metric["ticker"] in selected_set), rank.get(metric["ticker"]),
+            _bucket_for(metric["ticker"], rules, universe_payload),
+            "; ".join(metric.get("hard_reasons", [])) if not metric["hard_eligible"] else (
+                "selected" if metric["ticker"] in selected_set else "not_selected"
+            ),
+        )
+        for metric in raw_metrics
+    ]
+    return store.write_membership_rows(rows)
 
 
 def build_membership_history(

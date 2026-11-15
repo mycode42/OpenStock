@@ -124,7 +124,10 @@
       "EWJ",
       "INDA"
     ],
-    "data_path_template": "data/options/research/options_history.sqlite3"
+    "data_path_template": "data/options/research/options_history.sqlite3",
+    "eligibility": {
+      "apply_to_research": true
+    }
   },
   "search": {
     "parallel_workers": 8

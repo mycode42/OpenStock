@@ -26,7 +26,7 @@ from .artifacts.artifact_cache import read_json, research_data_version, stable_h
 from .data import (
     _latest_dates, _load_daily_history,
     _refresh_incremental as _refresh_incremental_impl,
-    load_algo_universe,
+    load_research_pool,
 )
 from .artifacts.files import _atomic_json, _json_safe, _research_lock
 from .artifacts.fitness_timeline import _attach_fitness_timeline
@@ -122,7 +122,7 @@ def run_daily_research(args) -> dict:
         symbols = list(args.underlying_list)
         universe_meta = {"source": "lab_override", "symbols": symbols}
     else:
-        symbols, universe_meta = load_algo_universe()
+        symbols, universe_meta = load_research_pool()
     database = str(Path(args.db or DEFAULT_DB).resolve())
     store = SQLiteBarStore(database)
     refresh_started = perf_counter()

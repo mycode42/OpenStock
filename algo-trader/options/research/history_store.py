@@ -380,6 +380,14 @@ class OptionsHistoryStore:
                     )
                 connection.commit()
 
+    def membership_session_stored(self, session: str, rules_sha256: str) -> bool:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT 1 FROM eligible_membership_daily WHERE as_of_date = ? AND rules_sha256 = ? LIMIT 1",
+                (session, rules_sha256),
+            ).fetchone()
+        return row is not None
+
     def write_membership_rows(self, rows: list[tuple]) -> int:
         """Store per-session selector membership; rows are idempotent by key."""
         with closing(self._connect()) as connection:

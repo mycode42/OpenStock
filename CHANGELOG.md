@@ -37,6 +37,25 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 - The options research history had no P/L for nightly reports written before simulation KPIs were stored. P/L is now derived from their replays.
 - The options lab progress bar stayed at 0% until a replay finished. Replays now report progress while they run.
 
+## 3.5.3 - 2026-11-15
+
+### Added
+
+- Options: the long-volatility sleeve buys single calls only in trending-up regimes (volatile volatility state). It no longer buys strangles or enters range-bound or trending-down regimes. Set by `long_volatility.call_only_regimes`; recorded in `docs/policy-frozen.md`. Held-out 2024-2026: +9.5% against -12.2% for the strangle.
+- Options research: per-trade records are stored compressed in SQLite (`options_research_trade`), so the JSON reports stay small.
+- Options research: the replay uses point-in-time selector membership over the full 117-name pool. Each session trades only names the selector had eligible before it opened.
+- Options: the selector's morning decisions are written to the membership table when a new session first appears.
+- Equity research: the cohort is the full research pool with point-in-time membership, not today's selection. Without stored membership the run fails closed.
+
+### Changed
+
+- Options: long-volatility, VRP, directional-overlay and LLM-driven options trade the live eligible universe. The static underlying lists are removed. A stale selection opens no new options entries.
+- Options research: `parallel_workers` is read from the `search` section again.
+
+### Fixed
+
+- Options research: a missing `_return_improvement` helper is restored, so its tests import again.
+
 ## 3.5.2 - 2026-11-13
 
 ### Fixed

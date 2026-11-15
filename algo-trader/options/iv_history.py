@@ -409,9 +409,14 @@ def main() -> int:
     parser.add_argument("--underlying", action="append", help="underlying to seed; defaults to configured sleeve symbols")
     args = parser.parse_args()
 
+    from options.research.universe_selection import EligibleUniverseError
+    from strategies.universe import selected_universe
+
     config = load_options_config()
-    long_volatility = config["long_volatility"]
-    symbols = args.underlying or long_volatility.get("underlyings", ["SPY"])
+    try:
+        symbols = args.underlying or [str(symbol).upper() for symbol in selected_universe()["tickers"]]
+    except EligibleUniverseError as exc:
+        raise SystemExit(f"live eligible universe unavailable: {exc}")
     client = OptionsPaperClient()
     journal = OptionsJournal(client.account_id)
     before_date = datetime.now(_ET).date()

@@ -55,7 +55,7 @@ def test_automation_runs_only_configured_strategy_modules(monkeypatch, tmp_path)
     config_path = _write_config(tmp_path, data_path=dataset_path, strategies=["llm_driven"])
     calls = []
 
-    def fake_portfolio_replay(config, *, strategies, underlyings_by_strategy, data_paths, workers, progress_callback=None):
+    def fake_portfolio_replay(config, *, strategies, underlyings_by_strategy, data_paths, workers, progress_callback=None, membership=None):
         calls.append((strategies, underlyings_by_strategy, data_paths, workers))
         return ({
             "metrics": {"trade_count": 10, "total_return": 0.08, "annualized_sharpe": 0.7,

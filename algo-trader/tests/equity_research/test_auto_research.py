@@ -47,45 +47,30 @@ def _synthetic_daily_history(session_count: int = 850) -> dict[str, list[dict]]:
 
 
 
-def _selected_research_universe():
-    return {
-        "tickers": [f"T{index:02d}" for index in range(40)],
-        "selector_as_of": "2026-10-30",
-        "selector_rules_sha256": "rules-hash",
-        "selector_snapshot": "selector-snapshot.json",
-    }
+def test_auto_research_loads_the_full_pool_with_point_in_time_membership(monkeypatch):
+    from options.research.universe import history_underlyings, load_history_universe
 
+    monkeypatch.setattr("equity_research.backtest.membership.load_default_membership", lambda: object())
+    symbols, metadata = auto_research.load_research_pool()
 
-def test_auto_research_uses_latest_live_selector_universe(monkeypatch):
-    monkeypatch.setattr(
-        "equity_research.data.selected_universe", _selected_research_universe,
-    )
-    symbols, metadata = auto_research.load_algo_universe()
-
-    assert symbols == [f"T{index:02d}" for index in range(40)]
+    assert symbols == list(history_underlyings(load_history_universe()))
     assert metadata == {
-        "universe_source": "live_eligible_selector",
-        "selector_as_of": "2026-10-30",
-        "selector_rules_sha256": "rules-hash",
-        "selector_snapshot": "selector-snapshot.json",
-        "selected_universe_count": 40,
+        "universe_source": "history_pool_point_in_time",
+        "pool_count": len(symbols),
+        "membership_table": "eligible_membership_daily",
     }
 
 
-def test_auto_research_fails_closed_for_empty_live_selector_universe(monkeypatch):
-    monkeypatch.setattr(
-        "equity_research.data.selected_universe", lambda: {"tickers": []},
-    )
-    with pytest.raises(ValueError, match="empty research universe"):
-        auto_research.load_algo_universe()
+def test_auto_research_fails_closed_without_stored_membership(monkeypatch):
+    monkeypatch.setattr("equity_research.backtest.membership.load_default_membership", lambda: None)
 
+    with pytest.raises(ValueError, match="point-in-time selector membership"):
+        auto_research.load_research_pool()
 
 def test_auto_research_backfills_symbols_missing_from_the_market_store(monkeypatch):
     end_date = date(2026, 10, 8)
-    monkeypatch.setattr(
-        "equity_research.data.selected_universe", _selected_research_universe,
-    )
-    symbols = auto_research.load_algo_universe()[0]
+    monkeypatch.setattr("equity_research.backtest.membership.load_default_membership", lambda: object())
+    symbols = auto_research.load_research_pool()[0]
     missing_symbol = symbols[-1]
     coverage = [
         {

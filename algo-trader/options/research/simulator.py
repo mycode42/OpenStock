@@ -57,6 +57,8 @@ class _OpenTrade:
     entry_costs: float = 0.0
     exit_costs: float = 0.0
     assignment_events: list[dict] = field(default_factory=list)
+    # Cash flow per option leg (keyed by contract symbol), so each leg's P&L can be reported on its own.
+    leg_cashflow: dict[str, float] = field(default_factory=dict)
     maximum_abs_gamma_1pct: float = 0.0
     maximum_abs_vega_per_point: float = 0.0
     maximum_abs_delta_notional: float = 0.0
@@ -217,6 +219,7 @@ def simulate_options_strategy(
     strategy_configurations: dict[str, StrategyConfiguration] | None = None,
     strategy_underlyings: dict[str, set[str] | tuple[str, ...] | list[str]] | None = None,
     progress_callback=None,
+    membership=None,
 ) -> dict:
     """Replay one shared options account over a chronological multi-symbol slice."""
     if not observations:
@@ -345,6 +348,13 @@ def simulate_options_strategy(
             "exit_spot": spot,
             "contracts": trade.contracts,
             "pnl": trade.pnl,
+            "leg_pnl": [
+                {"symbol": leg.contract.symbol, "right": leg.contract.right, "strike": leg.contract.strike,
+                 "side": leg.side, "pnl": trade.leg_cashflow.get(leg.contract.symbol, 0.0)}
+                for leg in trade.signal.structure.legs
+            ],
+            # Shared costs (entry commission, exit fees, share P&L) are not attributed to a leg.
+            "unallocated_pnl": trade.pnl - sum(trade.leg_cashflow.get(leg.contract.symbol, 0.0) for leg in trade.signal.structure.legs),
             "return_on_defined_risk": trade.pnl / max(trade.signal.structure.risk.max_loss * trade.contracts, 1e-9),
             "entry_costs": trade.entry_costs,
             "exit_costs": trade.exit_costs,
@@ -379,6 +389,7 @@ def simulate_options_strategy(
         # must identify exercise style correctly in historical data.
         if str(getattr(contract, "exercise_style", "american")).lower() == "european":
             trade.cashflow += quantity * intrinsic * contract.multiplier
+            trade.leg_cashflow[contract.symbol] = trade.leg_cashflow.get(contract.symbol, 0.0) + quantity * intrinsic * contract.multiplier
             fee = abs(quantity) * execution.exercise_fee_per_contract_usd
             trade.cashflow -= fee
             trade.exit_costs += fee
@@ -577,6 +588,9 @@ def simulate_options_strategy(
             else:
                 price = execution.exit_fill(quote, state.signed_contracts)
             trade.cashflow += state.signed_contracts * price * state.contract.multiplier
+            trade.leg_cashflow[state.contract.symbol] = (
+                trade.leg_cashflow.get(state.contract.symbol, 0.0) + state.signed_contracts * price * state.contract.multiplier
+            )
             fee = execution.commission(abs(state.signed_contracts), 1)
             trade.cashflow -= fee
             trade.exit_costs += fee
@@ -802,7 +816,10 @@ def simulate_options_strategy(
                         iv_percentile_source="historical_chain_atm_iv",
                     )
                 try:
-                    signal = current_strategy.generate(context)
+                    # Point-in-time universe: a new entry needs the name to be a selector member before this session opens.
+                    # Held positions are still managed by the exit logic below.
+                    member = membership is None or observation.underlying.upper() in membership.symbols_for(observation.as_of.date())
+                    signal = current_strategy.generate(context) if member else None
                 except (ValueError, ArithmeticError, OverflowError):
                     signal = None
                 if signal is not None:
@@ -918,6 +935,7 @@ def simulate_options_strategy(
                     fill_draw = _hash_uniform(seed, fill_key)
                     if credit_remains_credit and fill_draw <= package_fill_probability:
                         entry_cashflow = 0.0
+                        entry_leg_cashflow: dict[str, float] = {}
                         states = {}
                         realized_entry_slippage = 0.0
                         for leg in signal.structure.legs:
@@ -925,6 +943,7 @@ def simulate_options_strategy(
                             fill = execution.entry_fill(quote, leg.side)
                             signed_qty = leg.signed_ratio * contracts
                             entry_cashflow -= signed_qty * fill * leg.contract.multiplier
+                            entry_leg_cashflow[leg.contract.symbol] = -signed_qty * fill * leg.contract.multiplier
                             midpoint = (quote.bid + quote.ask) / 2.0
                             realized_entry_slippage += abs(fill - midpoint) * leg.ratio_qty * contracts * leg.contract.multiplier
                             states[leg.contract.symbol] = _LegPosition(
@@ -953,6 +972,7 @@ def simulate_options_strategy(
                             entry_debit=max(0.0, -gross_entry_cashflow),
                             entry_credit=max(0.0, gross_entry_cashflow),
                             cashflow=entry_cashflow,
+                            leg_cashflow=entry_leg_cashflow,
                             legs=states,
                             entry_costs=entry_cost_total,
                             last_spot=observation.spot,

@@ -129,3 +129,6 @@ def test_expiring_trade_does_not_replace_underlying_with_contract_symbol(monkeyp
 
     assert result["metrics"]["trade_count"] == 1
     assert [row["date"] for row in result["equity_curve"]] == ["2026-10-26", "2026-10-27"]
+    trade = result["trades"][0]
+    assert [leg["symbol"] for leg in trade["leg_pnl"]] == [contract.symbol]
+    assert abs(sum(leg["pnl"] for leg in trade["leg_pnl"]) + trade["unallocated_pnl"] - trade["pnl"]) < 1e-9

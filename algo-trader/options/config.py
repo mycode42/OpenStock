@@ -87,14 +87,6 @@ def load_options_config(path: str | Path | None = None) -> dict:
     if config["vrp"]["max_dte"] < config["vrp"]["min_dte"]:
         raise ValueError("VRP DTE range is inverted")
     vrp = config["vrp"]
-    vrp_underlyings = vrp.get("underlyings")
-    if not isinstance(vrp_underlyings, list) or not vrp_underlyings or any(
-        not isinstance(symbol, str) or not symbol or symbol != symbol.upper()
-        for symbol in vrp_underlyings
-    ) or len(set(vrp_underlyings)) != len(vrp_underlyings):
-        raise ValueError("vrp.underlyings must be a non-empty list of unique uppercase symbols")
-    if len(vrp_underlyings) > 10:
-        raise ValueError("vrp.underlyings is limited to ten symbols")
     if (
         isinstance(vrp.get("max_entries_per_day"), bool)
         or not isinstance(vrp.get("max_entries_per_day"), int)
@@ -117,16 +109,6 @@ def load_options_config(path: str | Path | None = None) -> dict:
     directional = config["directional_overlay"]
     if not isinstance(directional.get("enabled"), bool):
         raise ValueError("directional_overlay.enabled must be a boolean")
-    underlyings = directional.get("underlyings")
-    if underlyings is None and isinstance(directional.get("underlying"), str):
-        underlyings = [directional["underlying"]]
-    if not isinstance(underlyings, list) or not underlyings or any(
-        not isinstance(symbol, str) or not symbol or symbol != symbol.upper()
-        for symbol in underlyings
-    ) or len(set(underlyings)) != len(underlyings):
-        raise ValueError("directional_overlay.underlyings must be a non-empty list of unique uppercase symbols")
-    if len(underlyings) > 50:
-        raise ValueError("directional_overlay.underlyings is limited to fifty symbols")
     for field in ("min_dte", "max_dte", "target_dte", "min_open_interest",
                   "max_signal_age_seconds", "max_holding_days",
                   "close_dte"):
@@ -172,14 +154,6 @@ def load_options_config(path: str | Path | None = None) -> dict:
         str(value).lower() for value in allowed_vol_regimes
     }:
         raise ValueError("long_volatility.allowed_regimes must include volatile")
-    underlyings = long_vol.get("underlyings")
-    if not isinstance(underlyings, list) or not underlyings or any(
-        not isinstance(symbol, str) or not symbol or symbol != symbol.upper()
-        for symbol in underlyings
-    ) or len(set(underlyings)) != len(underlyings):
-        raise ValueError("long_volatility.underlyings must be a non-empty list of unique uppercase symbols")
-    if len(underlyings) > 10:
-        raise ValueError("long_volatility.underlyings is limited to ten symbols")
     style_map = long_vol.get("exercise_style_by_underlying", {})
     if not isinstance(style_map, dict) or any(style not in {"american", "european"} for style in style_map.values()):
         raise ValueError("long_volatility.exercise_style_by_underlying must map symbols to option styles")

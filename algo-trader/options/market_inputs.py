@@ -331,11 +331,16 @@ def resolve_dividend_yields(
 
 
 def configured_dividend_symbols(config: Mapping) -> list[str]:
-    """Every underlying any options sleeve can trade, plus explicit per-symbol config overrides."""
+    """Every underlying any options sleeve can trade (the live eligible universe), plus explicit per-symbol config overrides."""
+    from options.research.universe_selection import EligibleUniverseError
+    from strategies.universe import selected_universe
+
     symbols: set[str] = set()
-    for section in ("vrp", "llm_driven", "directional_overlay", "long_volatility"):
-        for symbol in (config.get(section) or {}).get("underlyings") or []:
-            symbols.add(str(symbol).upper())
+    try:
+        symbols.update(str(symbol).upper() for symbol in selected_universe()["tickers"])
+    except EligibleUniverseError:
+        # A stale selection trades nothing new, so no new dividend yields are needed.
+        pass
     symbols.update(str(symbol).upper() for symbol in (config.get("dividend_yields") or {}))
     return sorted(symbol for symbol in symbols if symbol)
 

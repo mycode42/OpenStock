@@ -157,13 +157,8 @@ def test_missing_or_malformed_snapshot_fails_loudly(tmp_path):
         mi.load_dividend_snapshot(tmp_path / "missing.json")
 
 
-def test_configured_symbols_cover_every_sleeve_and_overrides():
-    config = {
-        "vrp": {"underlyings": ["SPY", "QQQ"]},
-        "llm_driven": {},
-        "directional_overlay": {"underlyings": ["KO"]},
-        "long_volatility": {"underlyings": ["spy", "TLT"]},
-        "dividend_yields": {"GLD": 0.0},
-    }
+def test_configured_symbols_cover_the_live_universe_and_overrides(monkeypatch):
+    monkeypatch.setattr("strategies.universe.selected_universe", lambda: {"tickers": ["spy", "KO"]})
+    config = {"dividend_yields": {"GLD": 0.0}}
 
-    assert mi.configured_dividend_symbols(config) == ["GLD", "KO", "QQQ", "SPY", "TLT"]
+    assert mi.configured_dividend_symbols(config) == ["GLD", "KO", "SPY"]

@@ -73,3 +73,4 @@ These are the rules that still reject or suppress, grouped. The exact messages a
 4. Commit message names the approval.
 
 Do not add a gate as a side effect of a feature. If a feature needs a new rejection, it goes through this process first.
+- **2026-11-15, long-volatility calls only in trending-up.** At Andreas's request, the live long-volatility sleeve buys single calls (25-delta, same exits) only when the regime is trending-up and volatility is volatile. It no longer buys strangles, and it does not enter range-bound or trending-down regimes. Basis: calls-only beat the strangle on the held-out 2024-2026 test (+9.5% vs -12.2%, profit factor 1.21 vs 0.73), but lost on 2020-2023 (-9.1% vs -11.6%), and the test period was about 71% trending-up sessions. Config: `options/config.default.json` `long_volatility.call_only_regimes`.

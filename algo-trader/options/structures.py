@@ -205,6 +205,17 @@ def straddle(call: OptionLeg, put: OptionLeg, *, direction: str = "long", name: 
                       premium_at_risk=0.0, defined_risk=False)
 
 
+def long_call(call: OptionLeg, *, name: str = "llm_driven") -> OptionStructure:
+    """A single bought call: defined risk, the whole premium at risk, unlimited upside."""
+    if call.contract.right != "call" or call.side != "buy":
+        raise ValueError("long_call requires one bought call")
+    net = net_debit_per_share((call,))
+    mult = call.contract.multiplier
+    return _structure(name, "long_call", call.contract.underlying, (call,),
+                      max_loss=max(0.0, net) * mult, max_profit=None,
+                      premium_at_risk=max(0.0, net) * mult)
+
+
 def strangle(put: OptionLeg, call: OptionLeg, *, direction: str = "long", name: str = "llm_driven") -> OptionStructure:
     if put.contract.right != "put" or call.contract.right != "call":
         raise ValueError("strangle requires one put and one call")

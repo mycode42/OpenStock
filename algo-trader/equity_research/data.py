@@ -19,7 +19,6 @@ from equity_research.backtest import _regular_session_bars
 from market.store import SQLiteBarStore, fetch_alpaca_bars
 from strategies.llm_driven import EventCalendar
 from strategies.multi_factor.features import aggregate_intraday_bars
-from strategies.universe import selected_universe
 from market.data import data_tier, regular_feed
 from equity_research.backtest.market_sessions import extended_session_bars
 
@@ -28,22 +27,26 @@ def _parse_date(value: str) -> date:
     return date.fromisoformat(str(value)[:10])
 
 
-def load_algo_universe() -> tuple[list[str], dict]:
-    """Use latest live-eligible selector membership as the research cohort.
+def load_research_pool() -> tuple[list[str], dict]:
+    """The full research pool; each session's members come from the selector's point-in-time table.
 
-    Selection errors fail closed rather than silently widening the cohort.
-    Historical replay still applies its point-in-time membership rules.
+    The replay trades only the names the selector had eligible before each session opened
+    (``PortfolioBacktest.symbols_on``). Loading the pool, not today's selection, keeps names that
+    were eligible earlier and dropped later in the replay. Without stored membership the replay
+    would trade the whole pool, so this fails closed instead.
     """
-    selection = selected_universe()
-    symbols = list(selection.get("tickers") or [])
+    from equity_research.backtest.membership import load_default_membership
+    from options.research.universe import history_underlyings, load_history_universe
+
+    symbols = list(history_underlyings(load_history_universe()))
     if not symbols:
-        raise ValueError("Live selector returned an empty research universe")
+        raise ValueError("Research pool is empty")
+    if load_default_membership() is None:
+        raise ValueError("No point-in-time selector membership is stored; run the selector before equity research")
     return symbols, {
-        "universe_source": "live_eligible_selector",
-        "selector_as_of": selection.get("selector_as_of"),
-        "selector_rules_sha256": selection.get("selector_rules_sha256"),
-        "selector_snapshot": selection.get("selector_snapshot"),
-        "selected_universe_count": len(symbols),
+        "universe_source": "history_pool_point_in_time",
+        "pool_count": len(symbols),
+        "membership_table": "eligible_membership_daily",
     }
 
 

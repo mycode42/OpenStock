@@ -67,12 +67,6 @@
   },
   "vrp": {
     "enabled": true,
-    "underlyings": [
-      "SPY",
-      "QQQ",
-      "GLD",
-      "TLT"
-    ],
     "min_dte": 25,
     "max_dte": 45,
     "min_iv_minus_rv": 0.04,
@@ -99,32 +93,6 @@
   },
   "directional_overlay": {
     "enabled": true,
-    "underlyings": [
-      "NVDA",
-      "AVGO",
-      "TSM",
-      "MSFT",
-      "AAPL",
-      "GOOGL",
-      "META",
-      "AMZN",
-      "AMD",
-      "JPM",
-      "V",
-      "UNH",
-      "JNJ",
-      "PG",
-      "KO",
-      "SPY",
-      "QQQ",
-      "GLD",
-      "TLT",
-      "PLTR",
-      "CRM",
-      "PANW",
-      "TSLA",
-      "SPCX"
-    ],
     "min_dte": 25,
     "max_dte": 60,
     "target_dte": 40,
@@ -143,17 +111,6 @@
   "long_volatility": {
     "enabled": true,
     "mode": "alongside",
-    "underlyings": [
-      "SPY",
-      "QQQ",
-      "GLD",
-      "TLT",
-      "NVDA",
-      "AMD",
-      "TSLA",
-      "PLTR",
-      "SPCX"
-    ],
     "exercise_style_by_underlying": {
       "SPX": "european"
     },
@@ -184,6 +141,9 @@
     "close_dte": 3,
     "max_holding_days": 14,
     "close_on_regime_exit": false,
-    "max_entries_per_day": 1
+    "max_entries_per_day": 1,
+    "call_only_regimes": [
+      "trending_up"
+    ]
   }
 }

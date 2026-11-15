@@ -62,10 +62,55 @@ class OptionsResearchArtifactStore:
                     stored_at TEXT NOT NULL,
                     PRIMARY KEY(document_type, identity)
                 );
+                CREATE TABLE IF NOT EXISTS options_research_trade (
+                    run_id TEXT NOT NULL,
+                    trade_index INTEGER NOT NULL,
+                    strategy TEXT NOT NULL,
+                    underlying TEXT NOT NULL,
+                    structure_type TEXT NOT NULL,
+                    entry_at TEXT NOT NULL,
+                    exit_at TEXT NOT NULL,
+                    entry_regime TEXT,
+                    exit_reason TEXT,
+                    pnl REAL NOT NULL,
+                    payload_zlib BLOB NOT NULL,
+                    PRIMARY KEY(run_id, trade_index)
+                );
+                CREATE INDEX IF NOT EXISTS options_research_trade_regime_idx
+                    ON options_research_trade(run_id, strategy, entry_regime);
                 DROP TABLE IF EXISTS options_research_candidate;
                 DROP TABLE IF EXISTS options_champion_decision;
                 DROP TABLE IF EXISTS options_champion;
             """)
+
+    def store_trades(self, run_id: str, trades: list[dict]) -> int:
+        """Store each closed trade as one compressed row; a re-run of the same run_id replaces its trades."""
+        rows = []
+        for index, trade in enumerate(trades):
+            payload = json.dumps(trade, sort_keys=True, separators=(",", ":"), allow_nan=False, default=str)
+            rows.append((
+                run_id, index, str(trade.get("strategy", "")), str(trade.get("underlying", "")),
+                str(trade.get("structure_type", "")), str(trade.get("entry_at", "")), str(trade.get("exit_at", "")),
+                trade.get("entry_regime"), trade.get("exit_reason"), float(trade.get("pnl", 0.0)),
+                sqlite3.Binary(zlib.compress(payload.encode("utf-8"), 9)),
+            ))
+        with self._connect() as connection:
+            connection.execute("DELETE FROM options_research_trade WHERE run_id = ?", (run_id,))
+            connection.executemany("""
+                INSERT INTO options_research_trade
+                    (run_id, trade_index, strategy, underlying, structure_type, entry_at, exit_at,
+                     entry_regime, exit_reason, pnl, payload_zlib)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, rows)
+        return len(rows)
+
+    def load_trades(self, run_id: str) -> list[dict]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT payload_zlib FROM options_research_trade WHERE run_id = ? ORDER BY trade_index",
+                (run_id,),
+            ).fetchall()
+        return [json.loads(zlib.decompress(row[0]).decode("utf-8")) for row in rows]
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=60)
