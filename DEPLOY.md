@@ -3,7 +3,7 @@
 This guide describes a single-host deployment: a Linux server running OpenStock from any directory, under systemd, reachable through Tailscale. For a local try-out, see the quick start in the [README](README.md).
 
 ## Architecture
-
+ 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                    Tailscale Access                      │
