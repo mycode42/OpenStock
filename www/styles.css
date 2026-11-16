@@ -778,7 +778,7 @@ html[data-theme-mode="light"] .sys-high{color:#b91c1c}
 
 .history-plot{display:flex;align-items:stretch;gap:.45rem}
 .history-plot .history-chart{flex:1;min-width:0}
-.history-prices{display:flex;flex-direction:column;justify-content:space-between;flex:none;min-width:58px;padding:0 0 4px;text-align:right;font-size:10px;line-height:1;color:var(--os-muted);font-variant-numeric:tabular-nums}
+.history-prices{position:relative;display:block;flex:none;min-width:58px;text-align:right;font-size:10px;line-height:1;color:var(--os-muted);font-variant-numeric:tabular-nums}.history-prices span{position:absolute;right:0;transform:translateY(-50%);white-space:nowrap}
 .data-status-panel{min-height:4.5rem;transition:opacity .2s ease}
 .data-status-loading{color:var(--os-muted);font-size:.85rem;margin:0}
 .data-status-log-hint{color:var(--os-muted);font-size:.78rem;margin:0 0 .5rem}

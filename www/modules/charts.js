@@ -183,6 +183,7 @@ function renderHistoryChart(points, range, { now = new Date(), priceField = 'pri
     const min = Math.min(...values), max = Math.max(...values);
     const padding = Math.max((max - min) * 0.08, max * 0.002, 0.01);
     const low = min - padding, high = max + padding, width = 264, height = 82;
+    const priceAxisY = [5, height / 2, height - 5];
     const sessionStart = session?.start ?? null;
     const sessionEnd = session?.end ?? null;
     const sessionDuration = sessionEnd?.getTime() - sessionStart?.getTime();
@@ -200,7 +201,8 @@ function renderHistoryChart(points, range, { now = new Date(), priceField = 'pri
     const change = (last._chartPrice / first._chartPrice - 1) * 100;
     const changeClass = change >= 0 ? 'up' : 'down';
     const ariaLabel = `${chartRangeLabel(range)} ${currency} price chart from ${formatChartDate(first._chartTime)} to ${formatChartDate(last._chartTime)}`;
-    const chart = interactiveChartSvg({ className: 'history-chart', width, height, grid: `<path class="history-grid" d="M0 20H${width} M0 41H${width} M0 62H${width}"/>`, lineClass: `history-line ${changeClass}`, linePoints, smooth: true, hoverPoints, ariaLabel });
+    const grid = priceAxisY.map(y => `M0 ${y}H${width}`).join(' ');
+    const chart = interactiveChartSvg({ className: 'history-chart', width, height, grid: `<path class="history-grid" d="${grid}"/>`, lineClass: `history-line ${changeClass}`, linePoints, smooth: true, hoverPoints, ariaLabel });
     const changeText = `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
     const axisStart = hasFixedDayScale ? formatSessionTime(sessionStart.toISOString()) : formatChartDate(first._chartTime);
     const axisEnd = hasFixedDayScale ? formatSessionTime(sessionEnd.toISOString()) : formatChartDate(last._chartTime);
@@ -216,7 +218,8 @@ function renderHistoryChart(points, range, { now = new Date(), priceField = 'pri
         });
     const axisLabels = axisTicks.map(({ fraction, label }) => `<span style="left:${(fraction * 100).toFixed(0)}%">${label}</span>`).join('');
     const priceRange = `${chartPrice(min, currency)} – ${chartPrice(max, currency)}`;
-    return `<div class="history-chart-readout" data-chart-readout><div class="history-meta"><span class="history-price" data-chart-value data-default-chart-value="${priceRange}">${priceRange}</span><span class="history-change ${changeClass}" data-chart-change data-default-chart-change="${changeText}" data-default-chart-change-class="${changeClass}">${changeText}</span></div><div class="history-plot"><div class="history-prices" aria-hidden="true"><span>${chartPrice(max, currency)}</span><span>${chartPrice((min + max) / 2, currency)}</span><span>${chartPrice(min, currency)}</span></div>${chart}</div><div class="history-dates" aria-label="Chart time axis">${axisLabels}</div></div>`;
+    const priceAxisLabels = [max, (min + max) / 2, min].map((value, index) => `<span style="top:${(priceAxisY[index] / height * 100).toFixed(2)}%">${chartPrice(value, currency)}</span>`).join('');
+    return `<div class="history-chart-readout" data-chart-readout><div class="history-meta"><span class="history-price" data-chart-value data-default-chart-value="${priceRange}">${priceRange}</span><span class="history-change ${changeClass}" data-chart-change data-default-chart-change="${changeText}" data-default-chart-change-class="${changeClass}">${changeText}</span></div><div class="history-plot"><div class="history-prices" aria-hidden="true">${priceAxisLabels}</div>${chart}</div><div class="history-dates" aria-label="Chart time axis">${axisLabels}</div></div>`;
 }
 
 function renderHistoryPanel(panel, history, range, { currency = 'EUR', priceField = 'price_eur', sampleLabel = 'native samples' } = {}) {

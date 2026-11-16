@@ -69,6 +69,25 @@ test('one-day charts use a fixed 04:00–20:00 New York scale and fill the width
     }
 });
 
+test('dashboard and universe hover-card value labels align with outward gridlines', async () => {
+    const sourceDir = path.join(root, 'www/modules');
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openstock-card-axis-'));
+    fs.writeFileSync(path.join(tempDir, 'package.json'), '{\"type\":\"module\"}\n');
+    fs.cpSync(sourceDir, path.join(tempDir, 'modules'), { recursive: true });
+    try {
+        const { createCharts } = await import(pathToFileURL(path.join(tempDir, 'modules/charts.js')).href);
+        const { renderHistoryChart } = createCharts({ request: async () => null, historyCache: new Map() });
+        const html = renderHistoryChart([
+            { recorded_at: '2026-09-16T14:00:00Z', price_usd: 159.49 },
+            { recorded_at: '2026-09-16T15:00:00Z', price_usd: 160.44 }
+        ], '1d', { now: new Date('2026-09-16T16:00:00Z'), priceField: 'price_usd', currency: 'USD' });
+        assert.ok(html.includes('<path class=\"history-grid\" d=\"M0 5H264 M0 41H264 M0 77H264\"/>'));
+        assert.ok(html.includes('style=\"top:6.10%\">$160.44</span><span style=\"top:50.00%\">$159.97</span><span style=\"top:93.90%\">$159.49</span>'));
+    } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+});
+
 test('empty 1d charts show Market closed on New York weekends', async () => {
     const sourceDir = path.join(root, 'www/modules');
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openstock-weekend-chart-'));
