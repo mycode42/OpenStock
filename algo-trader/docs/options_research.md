@@ -48,9 +48,9 @@ approved candidate becomes champion. Decisions are stored in
 
 ## Nightly automation
 
-The systemd timers schedule options and equity research as separate jobs:
-`options-research` runs `python -m research.options` at 17:00 ET, and
-`equity-research` runs `python -m research.equity` at 20:00 ET. The options job
+Options research is part of the nightly `equity-research` run at 20:00 ET. The
+unit runs `python -m research.equity`, then `python -m research.options`. There is
+no separate options research timer any more. The options job
 currently runs VRP and long-volatility. VRP screens the 117-symbol history
 candidate pool one ticker at a time; long-volatility keeps its explicit
 9-symbol list. LLM-driven options research remains outside the nightly preset
@@ -179,12 +179,7 @@ have that date. Thus Theta remains the historical backfill source, while daily
 research advances from Alpaca. The capture can also be run manually with
 `poetry run python -m scripts.options.alpaca_daily_capture`.
 
-The `options-opening-capture` timer runs at 09:35 ET on weekdays for the
-same 117-symbol history universe and stores a current-session opening snapshot
-from Alpaca OPRA directly in SQLite. It uses a fresh
-underlying quote for spot and records each contract's actual quote timestamp.
-Opening rows are kept separate from the close archive and are not merged into
-the daily research file.
+The opening capture timer has been removed; only the close-side history capture remains.
 
 After every ticker's Theta manifest reports `archive_complete: true` for the
 same requested date range, and the Alpaca capture has successfully archived the

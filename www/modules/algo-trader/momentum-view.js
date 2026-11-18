@@ -11,7 +11,7 @@ const ACTIVITY_LIMIT = 12;
 function switchMarkup(active) {
     return renderAccountSwitch({
         active, ariaLabel: 'Algo Trader paper account', attribute: 'data-account-mode',
-        options: [['equity', 'Equity Account'], ['options', 'Options Account'], ['momentum', 'Momentum Account']],
+        options: [['equity', 'Equity Account'], ['smart', 'Smart Account'], ['momentum', 'Momentum Account']],
     });
 }
 

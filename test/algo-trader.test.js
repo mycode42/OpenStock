@@ -97,67 +97,34 @@ async function writeCoordinatorState(root, marketState, portfolio) {
   }
 }
 
-test('options paper account payload reads its own account journal and research', async t => {
-  const originalEnv = {
-    account: process.env.ALPACA_OPTIONS_ACCOUNT_ID,
-    config: process.env.ALPACA_OPTIONS_CONFIG,
-    feed: process.env.ALPACA_OPTIONS_FEED,
-  };
-  delete process.env.ALPACA_OPTIONS_ACCOUNT_ID;
-  delete process.env.ALPACA_OPTIONS_CONFIG;
-  delete process.env.ALPACA_OPTIONS_FEED;
-  t.after(() => {
-    for (const [key, value] of Object.entries({
-      ALPACA_OPTIONS_ACCOUNT_ID: originalEnv.account,
-      ALPACA_OPTIONS_CONFIG: originalEnv.config,
-      ALPACA_OPTIONS_FEED: originalEnv.feed,
-    })) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  });
-
+test('the retired options account key returns the Smart payload', async t => {
   const root = await fixture(t);
-  const accountDigest = createHash('sha256').update('test-options-account').digest('hex').slice(0, 16);
-  const accountDir = path.join(root, 'data', 'options', 'accounts', accountDigest);
-  const researchDir = path.join(root, 'data', 'options', 'research', 'simulation');
-  await fs.mkdir(accountDir, { recursive: true });
-  await fs.mkdir(researchDir, { recursive: true });
-  await fs.writeFile(path.join(accountDir, 'risk_daily.jsonl'), [
-    JSON.stringify({ logged_at: '2026-10-19T20:00:00Z', options_equity: 10000, open_option_positions: [] }),
-    JSON.stringify({ logged_at: '2026-10-20T20:00:00Z', options_equity: 11000, open_option_positions: [{ symbol: 'SPY' }], regime: 'range_bound' }),
-  ].join('\n'));
-  await fs.writeFile(path.join(accountDir, 'decisions.jsonl'), JSON.stringify({
-    logged_at: '2026-10-20T20:00:00Z', approved: true, reason: 'risk limits passed',
-    signal: { strategy: 'vrp', underlying: 'SPY' },
-  }));
-  await fs.writeFile(path.join(researchDir, 'latest.json'), JSON.stringify({
-    status: 'completed', run_date_et: '2026-10-20', created_at: '2026-10-20T21:00:00Z',
-    strategies: { vrp: { status: 'completed', approved: true, underlying: 'SPY' } },
-  }));
   await writeCoordinatorState(root, 'REGULAR', {
     last_scan_at: '2026-10-20T20:00:00Z',
     last_scan_status: 'ok',
     entries_paused: false,
     market_regime: { regime: 'range_bound', volatility_state: 'normal', regime_engine: 'committee' },
   });
+  const previous = process.env.ALPACA_SMART_ACCOUNT_ID;
+  delete process.env.ALPACA_SMART_ACCOUNT_ID;
+  t.after(() => {
+    if (previous === undefined) delete process.env.ALPACA_SMART_ACCOUNT_ID;
+    else process.env.ALPACA_SMART_ACCOUNT_ID = previous;
+  });
 
   const handlers = routeHandlers(root);
-  const res = response();
-  await handlers['GET /api/algo-trader']({ query: { account: 'options' } }, res);
-
-  assert.equal(res.statusCode, 200);
-  assert.equal(res.body.account_type, 'options');
-  assert.equal(res.body.account.mode, 'paper');
-  assert.equal(res.body.performance.metrics.equity, 11000);
-  assert.equal(res.body.performance.metrics.daily_pnl, 1000);
-  assert.equal(res.body.account.regime, 'range_bound');
-  assert.equal(res.body.account.regime_engine, 'committee');
-  assert.equal(res.body.account.entries_paused, false);
-  assert.deepEqual(res.body.account.active_strategies, ['LLM Driven', 'Volatility Risk Premium']);
-  assert.equal(res.body.research.latest.active_trials, 1);
-  assert.ok(res.body.activity.some(item => item.title.includes('SPY')));
-  assert.equal(Object.hasOwn(res.body.account, 'account_id'), false);
+  for (const account of ['options', 'smart']) {
+    const res = response();
+    await handlers['GET /api/algo-trader']({ query: { account } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.account_type, 'smart');
+    assert.equal(res.body.account.mode, 'paper');
+    assert.deepEqual(res.body.account.active_strategies, ['smart_factor']);
+    assert.equal(Object.hasOwn(res.body.account, 'account_id'), false);
+  }
+  const unknown = response();
+  await handlers['GET /api/algo-trader']({ query: { account: 'bogus' } }, unknown);
+  assert.equal(unknown.statusCode, 400);
 });
 
 test('equity research payload includes the latest optimizer cycle and strategy discovery results', async t => {

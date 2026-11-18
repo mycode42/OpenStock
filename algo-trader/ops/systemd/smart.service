@@ -1,0 +1,18 @@
+# Template: scripts/install_units.py renders {ROOT}, {ENV_FILE}, and {PYTHON} into ~/.config/systemd/user.
+# Started by smart.timer. The standalone Smart sleeve on its own paper account (ALPACA_SMART_*); output appends to data/algo/logs/.
+[Unit]
+Description=Smart factor sleeve daily decision
+
+[Service]
+Type=oneshot
+TimeoutStartSec=15min
+WorkingDirectory={ROOT}
+EnvironmentFile={ENV_FILE}
+Environment=PYTHONUNBUFFERED=1
+ExecStart={PYTHON} -m smart.runner --submit
+StandardOutput=append:{ROOT}/data/algo/logs/smart.log
+StandardError=append:{ROOT}/data/algo/logs/smart.log
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -9,15 +9,19 @@ export function createAlgoTrader({ request, charts }) {
     const host = document.getElementById('page-algo-trader');
     const researchHost = document.getElementById('page-algo-research');
     const snapshots = { equity: null, options: null };
-    const errors = { equity: '', options: '' };
+    // The Smart account was called "options" until it was renamed. Old links and bookmarks keep working.
+    const LEGACY_ACCOUNT_KEYS = { options: 'smart' };
+    const accountKey = value => LEGACY_ACCOUNT_KEYS[String(value || '').trim()] || String(value || '').trim();
+    const errors = { equity: '', smart: '' };
     const loadingAccounts = new Set();
     const requestInFlight = new Set();
-    let accountMode = 'equity';
+    const urlAccount = accountKey(new URLSearchParams(window.location.search).get('account'));
+    let accountMode = ['equity', 'smart', 'momentum'].includes(urlAccount) ? urlAccount : 'equity';
     // The momentum paper book has its own read-only view: its payload and loading state.
     const momentum = { payload: null, loading: false, error: '' };
     let researchMode = 'equity';
     let range = '1D';
-    const researchFilters = { equity: 'all', options: 'all' };
+    const researchFilters = { equity: 'all', smart: 'all' };
     const selectedRunDates = { equity: null, options: null };
     const researchPages = { equity: 1, options: 1 };
     const ACCOUNT_TIMEOUT_MS = 45_000;
@@ -101,9 +105,9 @@ export function createAlgoTrader({ request, charts }) {
             if (mode === researchMode) renderResearch();
             return;
         }
-        if (mode === 'options' && data.account_type !== 'options') {
+        if (mode === 'smart' && !['smart', 'options'].includes(data.account_type)) {
             snapshots.options = null;
-            errors.options = 'OpenStock returned Equity data for this Options request. The running API needs the Options account route enabled.';
+            errors[mode] = 'OpenStock returned Equity data for this Smart request. The running API needs the Smart Account route enabled.';
             if (mode === accountMode) render();
             if (mode === researchMode) renderResearch();
             return;
@@ -161,8 +165,8 @@ export function createAlgoTrader({ request, charts }) {
         const button = event.target.closest('button');
         if (!button || !host.contains(button)) return;
         if (button.dataset.accountMode) {
-            const mode = button.dataset.accountMode;
-            if (!['equity', 'options', 'momentum'].includes(mode) || mode === accountMode) return;
+            const mode = accountKey(button.dataset.accountMode);
+            if (!['equity', 'smart', 'momentum'].includes(mode) || mode === accountMode) return;
             accountMode = mode;
             errors[mode] = '';
             activityPage = 0;
@@ -186,8 +190,8 @@ export function createAlgoTrader({ request, charts }) {
         const button = event.target.closest('button');
         if (!button || !researchHost.contains(button)) return;
         if (button.dataset.researchMode) {
-            const mode = button.dataset.researchMode;
-            if (!['equity', 'options'].includes(mode) || mode === researchMode) return;
+            const mode = accountKey(button.dataset.researchMode);
+            if (!['equity', 'smart'].includes(mode) || mode === researchMode) return;
             researchMode = mode;
             errors[mode] = '';
             renderResearch();

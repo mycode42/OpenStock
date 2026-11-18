@@ -1,15 +1,14 @@
 'use strict';
 
 // Pause or enable the nightly research timers, and stop research that is running now.
-// The nightly jobs are user units (equity-research.timer, options-research.timer), so systemctl --user controls them.
+// The nightly job is one user unit (equity-research.timer), which runs equity and options research, so systemctl --user controls it.
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 
 const execFileAsync = promisify(execFile);
 
 const NIGHTLY = Object.freeze({
-    equity: { label: 'Equity research', timer: 'equity-research.timer', service: 'equity-research.service', when: '20:00 ET daily' },
-    options: { label: 'Options research', timer: 'options-research.timer', service: 'options-research.service', when: '17:00 ET daily' },
+    equity: { label: 'Equity and options research', timer: 'equity-research.timer', service: 'equity-research.service', when: '20:00 ET daily' },
 });
 // Research processes started outside the timers (for example a manual run or a lab run).
 const RESEARCH_PROCESS = /research\.equity|research\.options|equity_research\.auto_research|options\.research\.lab_run/;

@@ -391,7 +391,7 @@ def _load_jsonl_parallel(
                         volatility_state=row["volatility_state"],
                         feed=("model" if use_model_surface else row["feed"]),
                         events=_events(row.get("events", []), as_of=as_of),
-                        equity_signals=_signals(row.get("equity_signals", []), as_of=as_of),
+                        equity_signals=_signals(_equity_signals_at(row, as_of), as_of=as_of),
                         event_recommendations=_signals(row.get("event_recommendations", []), as_of=as_of),
                         dividends={str(k).upper(): float(v) for k, v in row.get("dividends", {}).items()},
                         source_line=source_line,
@@ -438,6 +438,16 @@ def _normalize_contract(row: dict, *, as_of: datetime, underlying: str) -> dict:
     if not normalized["expiration_date"] or right not in {"call", "put"}:
         raise ValueError(f"contract {symbol} has invalid expiration or right")
     return normalized
+
+
+def _equity_signals_at(row: dict, as_of: datetime) -> list:
+    """Signals stored on the row, else the equity scan the live overlay would have traded on at as_of."""
+    stored = row.get("equity_signals") or []
+    if stored:
+        return stored
+    from options.research.equity_signals import signals_at
+
+    return signals_at(as_of)
 
 
 def _signals(raw: Any, *, as_of: datetime) -> dict[str, object]:
@@ -830,7 +840,7 @@ def _load_historical_database(
             volatility_state=str(row.get("volatility_state", "unknown")).lower(),
             feed=str(row.get("feed", "historical")),
             events=_events(row.get("events", []), as_of=as_of),
-            equity_signals=_signals(row.get("equity_signals", []), as_of=as_of),
+            equity_signals=_signals(_equity_signals_at(row, as_of), as_of=as_of),
             event_recommendations=_signals(row.get("event_recommendations", []), as_of=as_of),
             dividends={str(k).upper(): float(v) for k, v in (row.get("dividends") or {}).items()},
             source_line=int(row["source_line"]),
@@ -1031,7 +1041,7 @@ def _load_options_research_dataset_uncached(
                 volatility_state=str(row.get("volatility_state", "unknown")).lower(),
                 feed=("model" if use_model_surface else str(row.get("feed", "historical"))),
                 events=_events(row.get("events", []), as_of=as_of),
-                equity_signals=_signals(row.get("equity_signals", []), as_of=as_of),
+                equity_signals=_signals(_equity_signals_at(row, as_of), as_of=as_of),
                 event_recommendations=_signals(row.get("event_recommendations", []), as_of=as_of),
                 dividends={str(k).upper(): float(v) for k, v in (row.get("dividends") or {}).items()},
                 source_line=int(row["source_line"]),
@@ -1104,7 +1114,7 @@ def _load_options_research_dataset_uncached(
                 volatility_state=str(row.get("volatility_state", "unknown")).lower(),
                 feed=("model" if use_model_surface else str(row.get("feed", "historical"))),
                 events=_events(row.get("events", []), as_of=as_of),
-                equity_signals=_signals(row.get("equity_signals", []), as_of=as_of),
+                equity_signals=_signals(_equity_signals_at(row, as_of), as_of=as_of),
                 event_recommendations=_signals(row.get("event_recommendations", []), as_of=as_of),
                 dividends={str(k).upper(): float(v) for k, v in (row.get("dividends") or {}).items()},
                 source_line=line,

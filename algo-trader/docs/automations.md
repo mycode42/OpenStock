@@ -7,16 +7,14 @@ Every scheduled Algo job is a systemd user timer in `ops/systemd/`, named withou
 | Timer | Schedule (ET) | Runs |
 | --- | --- | --- |
 | `health` | Hourly | `portfolio.healthcheck` (read-only equity and options health check) |
-| `options-opening-capture` | 09:35 weekdays | `scripts.options.alpaca_daily_capture --phase open`: Alpaca OPRA opening snapshot for the research universe |
 | `options-history-capture` | 15:45 weekdays | `scripts.options.alpaca_daily_capture`: same-session Alpaca OPRA option-chain capture during the final 15 minutes before the close |
 | `theta-pipeline` | Every 4 hours | `scripts/options/theta_pipeline.py`: last 20 sessions, then EOD archives for the research universe. Stops calling ThetaData once complete; status shows on the Algo research page. A run still in progress makes the next one wait. |
 | `llm-driven` | 06:30, 09:45, 12:30, 15:30, 18:00 weekdays | `strategies.llm_driven.ai_runner`: silent run that refreshes the `swing_llm_driven` snapshot, including owned-position reviews. No delivery. |
 | `llm-digest` | 07:45 weekdays | One briefing from the latest snapshot (`ops/prompts/llm-digest.md`), delivered to Telegram |
-| `options-research` | 17:00 daily | `research.options`, then a report from `ops/prompts/options-research.md`, delivered to Telegram |
 | `equity-research` | 20:00 daily | `research.equity`, then a report from `ops/prompts/equity-research.md`, delivered to Telegram |
 | `rotate-logs` | 04:30 daily | `scripts/rotate_logs.py`: keeps each log in `data/algo/logs/` small |
 
-The two daemons, `equity` and `options`, are separate long-running services, not timers.
+The daemons `equity` and `options` are separate long-running services, not timers. `smart` is a timer: one decision per trading day at 15:50 ET.
 
 The `theta-pipeline` timer is disabled. The ThetaData subscription is cancelled, so nothing calls ThetaData. A fresh install that needs ThetaData history enables it with `THETA_DATA_API_KEY` set; it stops calling ThetaData once the archive is complete.
 
@@ -35,7 +33,7 @@ The output has `now_utc`, `status`, `fresh`, `expires_at`, and the full payload 
 Create the venv once from `algo-trader/` with `POETRY_VIRTUALENVS_IN_PROJECT=true poetry install --with ai,ml,research`. `scripts/install_units.py` renders every unit in `ops/systemd/` into `~/.config/systemd/user` with the venv Python. It writes files only; start them yourself:
 
 ```sh
-systemctl --user enable --now health.timer theta-pipeline.timer options-research.timer equity-research.timer rotate-logs.timer llm-driven.timer llm-digest.timer options-opening-capture.timer options-history-capture.timer
+systemctl --user enable --now health.timer theta-pipeline.timer equity-research.timer rotate-logs.timer llm-driven.timer llm-digest.timer options-history-capture.timer smart.timer
 systemctl --user list-timers
 ```
 

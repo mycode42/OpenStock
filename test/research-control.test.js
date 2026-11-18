@@ -24,12 +24,12 @@ function fakeRunner(state) {
     return { runner, calls };
 }
 
-test('state reports each nightly timer as enabled and each service as running', async () => {
-    const { runner } = fakeRunner({ enabled: { 'equity-research.timer': true }, active: { 'options-research.service': true }, pids: [], commands: [] });
+test('state reports the nightly timer as enabled and its service as running', async () => {
+    const { runner } = fakeRunner({ enabled: { 'equity-research.timer': true }, active: { 'equity-research.service': true }, pids: [], commands: [] });
     const state = await control.researchState({ runner });
     assert.equal(state.nightly.find(job => job.key === 'equity').enabled, true);
-    assert.equal(state.nightly.find(job => job.key === 'options').enabled, false);
-    assert.equal(state.nightly.find(job => job.key === 'options').running, true);
+    assert.equal(state.nightly.find(job => job.key === 'equity').running, true);
+    assert.equal(state.nightly.some(job => job.key === 'options'), false);
     assert.equal(state.running, true);
 });
 
@@ -46,7 +46,7 @@ test('kill stops running nightly services and terminates matching research proce
 test('the demo state lists both nightly switches and is not available for changes', () => {
     const state = control.demoState();
     assert.equal(state.available, false);
-    assert.deepEqual(state.nightly.map(job => job.key), ['equity', 'options']);
+    assert.deepEqual(state.nightly.map(job => job.key), ['equity']);
 });
 
 test('without a systemd user session the research state is unavailable, not an error', async () => {

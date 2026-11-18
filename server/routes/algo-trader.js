@@ -5,7 +5,7 @@ const { loadOptionsSettings, loadSettings } = require('../algo-trader/settings')
 const { loadRules } = require('../algo-trader/settings-rules');
 const { buildPayload } = require('../algo-trader/equity');
 const { UNIVERSE_HISTORY_RANGES, buildUniversePayload, fetchAlpacaUniverseHistory } = require('../algo-trader/universe');
-const { buildOptionsPayload } = require('../algo-trader/options');
+const { buildSmartPayload } = require('../algo-trader/smart');
 const { LabError, ResearchLab } = require('../algo-trader/research-lab');
 const { buildDataStatus } = require('../algo-trader/data-status');
 const research = require('../algo-trader/research-control');
@@ -58,10 +58,12 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
     });
 
     app.get('/api/algo-trader', async (req, res) => {
-        const account = req.query?.account || 'equity';
-        if (!['equity', 'options'].includes(account)) return res.status(400).json({ error: 'Unsupported Algo Trader account' });
-        if (app.locals?.demoMode) return res.json(app.locals.demoData.algoPayload(account, now()));
-        try { res.json(account === 'options' ? await buildOptionsPayload(root) : await buildPayload(root)); }
+        // "options" is the retired name of the Smart account; old links keep working and get the Smart payload.
+        const requested = req.query?.account || 'equity';
+        const account = requested === 'options' ? 'smart' : requested;
+        if (!['equity', 'smart'].includes(account)) return res.status(400).json({ error: 'Unsupported Algo Trader account' });
+        if (app.locals?.demoMode) return res.json(app.locals.demoData.algoPayload(account === 'smart' ? 'options' : account, now()));
+        try { res.json(account === 'smart' ? await buildSmartPayload(root) : await buildPayload(root)); }
         catch (error) {
             console.error(`Algo Trader dashboard unavailable: ${error.message}`);
             res.status(503).json({ error: 'Algo Trader data is unavailable' });

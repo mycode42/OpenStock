@@ -439,7 +439,7 @@ function renderLab() {
           <div class="lab-fullwidth">${renderProfilePanel(strategy)}</div>
           <div class="lab-fullwidth">${renderPlanPanel()}</div>`;
     return `<section class="card algo-panel lab-panel" id="research-lab">
-        <div class="lab-head"><div class="algo-section-heading"><div><span class="algo-eyebrow">RESEARCH LAB</span><h2>Interactive ${isOptions ? 'options' : 'equity'} research</h2>${heading}</div></div>
+        <div class="lab-head"><div class="algo-section-heading"><div><span class="algo-eyebrow">RESEARCH LAB</span><h2>Interactive ${isOptions ? 'Smart' : 'equity'} research</h2>${heading}</div></div>
             <div id="system-gauge" class="sys-gauge" aria-label="Host load"></div></div>
         ${notice}
         ${state.overview.read_only ? '<p class="lab-muted">Demo: sample profiles and results. Runs, plan changes and saved profiles are disabled.</p>' : ''}

@@ -203,10 +203,10 @@ function optionsActivityView(decisions, orders, fills, assignments, research) {
         if (!row || !row.signal || typeof row.approved !== 'boolean') continue;
         const signal = safeObject(row.signal);
         const underlying = String(signal.underlying || '').toUpperCase();
-        const strategy = String(signal.strategy || 'Options strategy').replaceAll('_', ' ');
+        const strategy = String(signal.strategy || 'Smart strategy').replaceAll('_', ' ');
         activities.push({
             at: isoTimestamp(row.logged_at), kind: 'signal',
-            title: `${row.approved === true ? 'Approved' : 'Blocked'} options signal${underlying ? ` · ${underlying}` : ''}`,
+            title: `${row.approved === true ? 'Approved' : 'Blocked'} Smart signal${underlying ? ` · ${underlying}` : ''}`,
             detail: `${strategy}${row.reason ? ` · ${String(row.reason).slice(0, 110)}` : ''}`,
             status: row.approved === true ? 'approved' : 'rejected',
         });
@@ -219,7 +219,7 @@ function optionsActivityView(decisions, orders, fills, assignments, research) {
             const status = String(row.status || '').toLowerCase();
             const submitted = Number(row.submitted_count) || 0;
             activities.push({
-                at: isoTimestamp(row.logged_at), kind: 'scan', title: 'Options scan',
+                at: isoTimestamp(row.logged_at), kind: 'scan', title: 'Smart scan',
                 detail: `${row.candidate_count || 0} candidates · ${row.approved_count || 0} approved · ${row.submitted_count || 0} submitted`,
                 status: submitted > 0 ? 'submitted' : status === 'cycle_no_order' ? 'no order' : 'order intent',
             });
@@ -232,8 +232,8 @@ function optionsActivityView(decisions, orders, fills, assignments, research) {
         const status = String(row.status || safeObject(row.broker_response).status || 'recorded').toLowerCase();
         activities.push({
             at: isoTimestamp(row.logged_at), kind: 'order',
-            title: `${status === 'dry_run' ? 'Paper order preview' : 'Options order'}${underlying ? ` · ${underlying}` : ''}`,
-            detail: `${String(signal.strategy || 'Options strategy').replaceAll('_', ' ')} · ${status}`,
+            title: `${status === 'dry_run' ? 'Paper order preview' : 'Smart order'}${underlying ? ` · ${underlying}` : ''}`,
+            detail: `${String(signal.strategy || 'Smart strategy').replaceAll('_', ' ')} · ${status}`,
             status,
         });
     }
@@ -246,8 +246,8 @@ function optionsActivityView(decisions, orders, fills, assignments, research) {
         const underlying = String(signal.underlying || '').toUpperCase();
         activities.push({
             at: isoTimestamp(row.logged_at), kind: 'order',
-            title: `Options fill${underlying ? ` · ${underlying}` : ''}`,
-            detail: `${String(signal.strategy || 'Options strategy').replaceAll('_', ' ')} · ${row.filled_qty || 0} contracts filled`,
+            title: `Smart fill${underlying ? ` · ${underlying}` : ''}`,
+            detail: `${String(signal.strategy || 'Smart strategy').replaceAll('_', ' ')} · ${row.filled_qty || 0} contracts filled`,
             status: 'filled',
         });
     }
@@ -256,12 +256,12 @@ function optionsActivityView(decisions, orders, fills, assignments, research) {
         activities.push({
             at: isoTimestamp(row.logged_at), kind: 'signal',
             title: 'Assignment activity',
-            detail: String(event.type || event.symbol || 'Options assignment recorded').slice(0, 120),
+            detail: String(event.type || event.symbol || 'Smart assignment recorded').slice(0, 120),
             status: 'recorded',
         });
     }
     if (research?.latest?.created_at) activities.push({
-        at: research.latest.created_at, kind: 'research', title: 'Options research completed',
+        at: research.latest.created_at, kind: 'research', title: 'Smart research completed',
         detail: `${research.latest.result} · ${research.latest.status}`, status: research.latest.status,
     });
     return activities.filter(item => item.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 24);
@@ -311,9 +311,9 @@ async function buildOptionsPayload(root) {
     const marketStatus = String(coordinatorState?.market_state || '').toUpperCase();
     const marketClosed = marketStatus === 'CLOSED';
     const entryPauseReasons = [];
-    if (disabled) entryPauseReasons.push('Options paper route is disabled in options configuration');
-    if (unconfigured) entryPauseReasons.push('No options paper account journal was found');
-    if (marketClosed && !disabled && !unconfigured) entryPauseReasons.push('Options market is closed');
+    if (disabled) entryPauseReasons.push('Smart route is disabled in options configuration');
+    if (unconfigured) entryPauseReasons.push('No Smart account journal was found');
+    if (marketClosed && !disabled && !unconfigured) entryPauseReasons.push('Smart market is closed');
     if (sharedRegime === 'unknown' && !disabled && !unconfigured && !marketClosed) {
         entryPauseReasons.push('Shared Algo coordinator regime is unavailable');
     }

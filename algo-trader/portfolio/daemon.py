@@ -36,6 +36,7 @@ from strategies.state_machine import ACTIVE_PHASES, RuleStrategyStateMachine
 from strategies.universe import current_selector_rules_sha256, load_algo_universe
 from equity_research.settings import DEFAULT_OUTPUT_DIR
 from reporting.performance import take_snapshot, write_live_drift_feed_for_account
+from options.research.equity_signals import record_scan as record_equity_scan
 
 
 LOG = logging.getLogger("algo_trader.algo")
@@ -85,6 +86,11 @@ def _load_portfolio_state(path: Path) -> dict:
 
 def _save(path: Path, market_state: str, portfolio_state: dict) -> None:
     AlgoStateStore(path).save(market_state, portfolio_state)
+    # The options overlay research reads these same scans. A failed record never blocks trading.
+    try:
+        record_equity_scan(portfolio_state)
+    except Exception:
+        LOG.exception("[ALGO] Equity scan could not be recorded for options research; trading continues")
 
 
 def _capture_equity_snapshot(snapshot_kind: str, now: datetime, account: dict, broker) -> bool:
