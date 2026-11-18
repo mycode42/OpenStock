@@ -2,7 +2,10 @@
 
 The options implementation is an additional sleeve. Existing stock strategies
 remain under the Algo coordinator; options orders use the dedicated
-`ALPACA_OPTIONS_*` paper credentials and fixed Alpaca paper API URL.
+`ALPACA_OPTIONS_*` paper credentials and fixed Alpaca paper API URL. The options
+sleeve shares the Equity paper account: `ALPACA_OPTIONS_ACCOUNT_ID` must equal
+`ALPACA_EQUITY_ACCOUNT_ID`. Its risk is sized on a fixed share of that account
+(`sleeve.account_share`, 30%); the Equity book keeps the rest of the cash.
 
 ## Modules and data flow
 
@@ -25,18 +28,18 @@ remain under the Algo coordinator; options orders use the dedicated
 `OptionSignal.desired_positions` gives each leg's signed target contracts and
 delta, gamma, vega, theta, and multiplier. The equity coordinator reads the
 published options delta-notional snapshot into its gross/net exposure book.
-Before an options order, `PortfolioRiskManager` rebuilds exposure from the Algo
-equity account and the options account, then checks Greek, stress, assignment,
+Before an options order, `PortfolioRiskManager` rebuilds exposure from the
+options contracts in the shared account, sized on the options sleeve budget, then checks Greek, stress, assignment,
 margin, and defined-loss limits together. Configurable regime weights scale the
 per-trade risk budget; delta, gamma, vega, and negative theta each have separate
 portfolio limits.
 
 ## Run the paper route
 
-The `.env` file should contain `ALPACA_OPTIONS_API_KEY`,
-`ALPACA_OPTIONS_API_SECRET`, and `ALPACA_OPTIONS_ACCOUNT_ID`. The route verifies
-that the configured ID resolves to an active paper account and differs from the
-Algo account. It does not support live URLs.
+The `.env` file needs the Equity credentials, `ALPACA_EQUITY_API_KEY`,
+`ALPACA_EQUITY_API_SECRET`, and `ALPACA_EQUITY_ACCOUNT_ID`. The options sleeve uses
+them by default. If `ALPACA_OPTIONS_*` is set, it must name the same account. The
+route verifies that the account is active and paper, and it does not support live URLs.
 
 ```sh
 # Read account data and produce/log a dry-run decision; no order is submitted
@@ -95,7 +98,7 @@ read model is `data/options/risk_snapshot.json`.
   per-sleeve daily cap is 24; the shared options limits still cap entries at 10
   per day and open structures at four.
 - Each strategy produces one contract before risk sizing. Sizing then uses the
-  options account equity, maximum loss, estimated costs, current positions,
+  options sleeve equity (a share of the shared account), maximum loss, estimated costs, current positions,
   combined stock/options delta, Greek limits, stress scenarios, assignment
   shares, and broker buying power.
 

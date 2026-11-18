@@ -11,6 +11,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from market.sessions import ET
+from options import sleeve_ledger
+from options.config import load_options_config
 from reporting import snapshot_store
 
 
@@ -18,24 +20,31 @@ INTRADAY_INTERVAL = timedelta(minutes=5)
 TRADING_MODE = "options"
 
 
-def build_snapshot(kind: str, now: datetime, account: dict, position_count: int, account_id: str) -> dict:
-    """Shape one options account point like an Algo snapshot."""
+def previous_close_equity(account_id: str) -> float | None:
+    """The sleeve's last recorded close, for its daily P&L."""
+    closes = [row for row in snapshot_store.load(TRADING_MODE, account_id, kind="close") if float(row.get("equity") or 0) > 0]
+    return float(closes[-1]["equity"]) if closes else None
+
+
+def build_snapshot(kind: str, now: datetime, sleeve: dict, position_count: int, account_id: str, *, previous_equity: float | None) -> dict:
+    """One options sleeve point in the shared account: its own equity, exposure, and P&L."""
     local = now.astimezone(ET)
-    equity = float(account["equity"])
-    last_equity = float(account.get("last_equity") or 0)
-    daily_pnl = equity - last_equity if last_equity > 0 else None
+    equity = float(sleeve["equity"])
+    invested = sum(abs(float(row.get("market_value") or 0)) for row in sleeve["option_rows"])
+    invested += abs(float(sleeve["owned_share_market_value"]))
+    daily_pnl = equity - previous_equity if previous_equity and previous_equity > 0 else None
     return {
         "date": local.strftime("%Y-%m-%d"),
         "timestamp": local.isoformat(),
         "snapshot_kind": kind,
         "trading_mode": TRADING_MODE,
-        "account_id": str(account.get("id") or account_id),
+        "account_id": account_id,
         "equity": equity,
-        "cash": float(account.get("cash") or 0),
-        "invested": float(account.get("long_market_value") or 0) + abs(float(account.get("short_market_value") or 0)),
+        "cash": equity - invested,
+        "invested": invested,
         "position_count": position_count,
         "daily_pnl": daily_pnl,
-        "daily_pnl_pct": round(daily_pnl / last_equity * 100, 4) if daily_pnl is not None else None,
+        "daily_pnl_pct": round(daily_pnl / previous_equity * 100, 4) if daily_pnl is not None else None,
     }
 
 
@@ -55,9 +64,10 @@ class OptionsSnapshotSchedule:
     per trading day, on the first poll after the regular close.
     """
 
-    def __init__(self, client, database: Path | None = None):
+    def __init__(self, client, database: Path | None = None, *, share: float | None = None):
         self.client = client
         self.database = database
+        self.share = share
         self.last_intraday: datetime | None = None
         self.close_day: str | None = None
 
@@ -84,6 +94,13 @@ class OptionsSnapshotSchedule:
 
     def _capture(self, kind: str, now: datetime) -> None:
         account = self.client.verify_account()
-        positions = self.client.positions()
-        snapshot = build_snapshot(kind, now, account, len(positions), self.client.account_id)
+        share = self.share if self.share is not None else float(load_options_config()["sleeve"]["account_share"])
+        sleeve = sleeve_ledger.state(
+            self.client, account_equity=float(account["equity"]), share=share, now=now,
+        )
+        position_count = len(sleeve["option_rows"]) + len(sleeve["owned_rows"])
+        snapshot = build_snapshot(
+            kind, now, sleeve, position_count, self.client.account_id,
+            previous_equity=previous_close_equity(self.client.account_id),
+        )
         write_snapshot(self.database, self.client.account_id, snapshot)

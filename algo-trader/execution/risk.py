@@ -35,6 +35,7 @@ import requests
 from runtime.http import get_session
 
 from portfolio.config import get_mode_config, is_cash_proxy
+from options.ownership import equity_stock_positions
 from reporting import snapshot_store
 from execution.risk_models import RejectionReason, ValidationResult
 from execution.risk_policy import build_universe_maps
@@ -405,7 +406,7 @@ def validate_trade(
         try:
             if portfolio_state is None:
                 live_positions = {
-                    row["symbol"]: row for row in _api("positions", mode=mode)
+                    row["symbol"]: row for row in equity_stock_positions(_api("positions", mode=mode))
                 }
             else:
                 live_positions = portfolio_state["positions"]

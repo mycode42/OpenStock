@@ -9,6 +9,7 @@ import uuid
 import requests
 from dotenv import load_dotenv
 from market.quotes import parse_quote
+from options.symbols import is_option_row
 
 
 load_dotenv()
@@ -25,16 +26,18 @@ class OptionsPaperClient:
     """Account-specific option trading and data access; no live endpoint exists."""
 
     def __init__(self, session: requests.Session | None = None) -> None:
-        self.key = os.getenv("ALPACA_OPTIONS_API_KEY", "").strip()
-        self.secret = os.getenv("ALPACA_OPTIONS_API_SECRET", "").strip()
-        self.account_id = os.getenv("ALPACA_OPTIONS_ACCOUNT_ID", "").strip()
+        # The options sleeve trades in the Equity account, so the Equity credentials are the default.
+        # ALPACA_OPTIONS_* may still name the same account; a different account is refused below.
+        self.key = (os.getenv("ALPACA_OPTIONS_API_KEY") or os.getenv("ALPACA_EQUITY_API_KEY") or "").strip()
+        self.secret = (os.getenv("ALPACA_OPTIONS_API_SECRET") or os.getenv("ALPACA_EQUITY_API_SECRET") or "").strip()
+        self.account_id = (os.getenv("ALPACA_OPTIONS_ACCOUNT_ID") or os.getenv("ALPACA_EQUITY_ACCOUNT_ID") or "").strip()
         if not (self.key and self.secret and self.account_id):
             raise RuntimeError(
-                "Set ALPACA_OPTIONS_API_KEY, ALPACA_OPTIONS_API_SECRET, and ALPACA_OPTIONS_ACCOUNT_ID"
+                "Set ALPACA_EQUITY_API_KEY, ALPACA_EQUITY_API_SECRET, and ALPACA_EQUITY_ACCOUNT_ID: the options sleeve trades in that account"
             )
         algo_id = os.getenv("ALPACA_EQUITY_ACCOUNT_ID", "").strip()
-        if algo_id and self.account_id == algo_id:
-            raise OptionsAccountMismatchError("OPTIONS account ID must be distinct from the Algo account ID")
+        if not algo_id or self.account_id != algo_id:
+            raise OptionsAccountMismatchError("OPTIONS account ID must equal the Equity account ID: the options sleeve shares the Equity account")
         self.session = session or requests.Session()
         self.headers = {
             "APCA-API-KEY-ID": self.key,
@@ -120,6 +123,37 @@ class OptionsPaperClient:
             raise ValueError(f"no valid underlying quote for {symbol}")
         return float(parsed["price"])
 
+    def stock_bid_ask(self, symbol: str, *, max_age_seconds: int = 120) -> tuple[float, float]:
+        """Live bid and ask for an underlying's shares. Raises if the quote is stale or invalid."""
+        payload = self._get(DATA_BASE, f"v2/stocks/{symbol.upper()}/quotes/latest", params={"feed": "sip"})
+        parsed = parse_quote(payload.get("quote") or {})
+        from datetime import datetime, timezone
+        age = (datetime.now(timezone.utc) - parsed["timestamp"]).total_seconds()
+        if age < 0 or age > max_age_seconds:
+            raise ValueError(f"stock quote for {symbol} is stale ({age:.0f}s)")
+        if parsed["bid"] <= 0 or parsed["ask"] < parsed["bid"]:
+            raise ValueError(f"no valid two-sided stock quote for {symbol}")
+        return float(parsed["bid"]), float(parsed["ask"])
+
+    def stock_orders_since(self, after: str) -> list[dict]:
+        """Every order in the shared account since a timestamp, stock and option alike, across pages."""
+        rows: list[dict] = []
+        after_id = None
+        for _ in range(100):
+            params: dict = {"status": "all", "limit": 500, "direction": "asc", "after": after}
+            if after_id:
+                params["after_order_id"] = after_id
+            page = self._get(OPTIONS_TRADING_BASE, "orders", params=params)
+            if not isinstance(page, list):
+                raise ValueError("Alpaca orders response is malformed")
+            rows.extend(item for item in page if isinstance(item, dict))
+            if len(page) < 500:
+                return rows
+            after_id = str(page[-1].get("id") or "")
+            if not after_id:
+                raise ValueError("Alpaca orders pagination omitted its last order ID")
+        raise RuntimeError("Alpaca orders pagination exceeded 100 pages")
+
     def stock_bars(
         self, symbol: str, *, start: date, end: date,
         limit: int = 100, adjustment: str = "raw", feed: str = "sip",
@@ -172,11 +206,37 @@ class OptionsPaperClient:
             raise ValueError("Alpaca market calendar returned an unexpected session")
         return rows[0]
 
-    def positions(self) -> list[dict]:
+    def all_positions(self) -> list[dict]:
+        """Every position in the shared account: option contracts and Equity holdings."""
         result = self._get(OPTIONS_TRADING_BASE, "positions")
         if not isinstance(result, list):
-            raise ValueError("Alpaca options positions response is malformed")
+            raise ValueError("Alpaca positions response is malformed")
         return result
+
+    def positions(self) -> list[dict]:
+        """Option contracts only: Equity holdings are not options exposure."""
+        return [row for row in self.all_positions() if is_option_row(row)]
+
+    def activities(self, activity_type: str, *, after: str | None = None) -> list[dict]:
+        """Every account activity of one type since a timestamp, oldest first, across pages."""
+        rows: list[dict] = []
+        page_token = None
+        for _ in range(200):
+            params: dict = {"direction": "asc", "page_size": 100}
+            if after:
+                params["after"] = after
+            if page_token:
+                params["page_token"] = page_token
+            page = self._get(OPTIONS_TRADING_BASE, f"account/activities/{activity_type}", params=params)
+            if not isinstance(page, list):
+                raise ValueError("Alpaca activities response is malformed")
+            rows.extend(item for item in page if isinstance(item, dict))
+            if len(page) < 100:
+                return rows
+            page_token = str(page[-1].get("id") or "")
+            if not page_token:
+                raise ValueError("Alpaca activities pagination omitted its next page token")
+        raise RuntimeError("Alpaca activities pagination exceeded 200 pages")
 
     def orders(self, status: str = "open") -> list[dict]:
         result = self._get(OPTIONS_TRADING_BASE, "orders", params={"status": status, "asset_class": "us_option", "nested": "true", "limit": 500})
@@ -196,10 +256,13 @@ class OptionsPaperClient:
         response.raise_for_status()
         return response.json()
 
-    def submit_order(self, payload: dict) -> dict:
-        """Submit only to paper; lookup idempotency key after ambiguous transport errors."""
+    def submit_order(self, payload: dict, *, multiplier: float = 100.0) -> dict:
+        """Submit only to paper; lookup idempotency key after ambiguous transport errors.
+
+        multiplier converts the limit price to notional: 100 for option contracts, 1 for shares.
+        """
         body = dict(payload)
-        check_order(body, multiplier=100.0)
+        check_order(body, multiplier=multiplier)
         body.setdefault("client_order_id", f"options-{uuid.uuid4().hex[:24]}")
         try:
             response = self.session.post(

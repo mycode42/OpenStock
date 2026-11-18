@@ -38,3 +38,33 @@ def test_select_contracts_keeps_every_strike_inside_the_dte_window():
     selected = capture._select_contracts(rows, spot=755.0, session_date=session)
     assert len(selected) == 2 * 850
     assert {row["expiration_date"] for row in selected} == {"2026-12-18"}
+
+
+def test_transient_read_timeouts_are_retried_before_an_underlying_fails(monkeypatch):
+    import requests
+
+    calls = []
+
+    def flaky_capture(client, symbol, **kwargs):
+        calls.append(symbol)
+        if len(calls) < 3:
+            raise requests.ReadTimeout("read timed out")
+        return {"underlying": symbol, "quote_count": 1}
+
+    monkeypatch.setattr(capture, "capture_symbol", flaky_capture)
+    monkeypatch.setattr(capture.sleep_time, "sleep", lambda seconds: None)
+    result = capture._capture_with_retries(object(), "MSTR")
+    assert result["underlying"] == "MSTR"
+    assert calls == ["MSTR", "MSTR", "MSTR"]
+
+
+def test_a_persistent_timeout_is_raised_after_three_attempts(monkeypatch):
+    import requests
+
+    monkeypatch.setattr(capture, "capture_symbol", lambda client, symbol, **kwargs: (_ for _ in ()).throw(requests.ReadTimeout("slow")))
+    monkeypatch.setattr(capture.sleep_time, "sleep", lambda seconds: None)
+    try:
+        capture._capture_with_retries(object(), "COIN")
+    except requests.ReadTimeout:
+        return
+    raise AssertionError("expected the timeout to be raised after the last attempt")

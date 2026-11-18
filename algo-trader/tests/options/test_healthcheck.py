@@ -27,7 +27,7 @@ class FakeOptionsClient:
 
 class FakeAlgoClient:
     def account(self):
-        return {"id": "equity-paper-test", "status": "ACTIVE", "trading_blocked": False}
+        return {"id": OPTIONS_ACCOUNT_ID, "status": "ACTIVE", "trading_blocked": False}
 
     def calendar(self, _start, _end):
         return [{"date": "2026-10-29", "open": "09:30", "close": "16:00"}]

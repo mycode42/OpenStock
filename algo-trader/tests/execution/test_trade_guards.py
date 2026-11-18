@@ -451,6 +451,8 @@ def test_cover_leg_without_intent_is_skipped_only_for_a_short_position():
 
 def test_opening_buy_is_still_reserved_and_short_cover_legs_do_not_reduce_available_cash(monkeypatch):
     from execution import risk_account
+    # This test covers pending-buy and cover-leg accounting; the options cash reserve has its own tests.
+    monkeypatch.setattr(risk_account, "_options_cash_reserve", lambda equity, account_id: 0.0)
 
     opening_buy = {"symbol": "MSFT", "side": "buy", "type": "limit", "qty": "10",
                    "limit_price": "100", "position_intent": "buy_to_open", "status": "new"}

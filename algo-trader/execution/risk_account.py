@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 
 from portfolio.config import is_cash_proxy
+from options.config import load_options_config
+from options.risk import RISK_SNAPSHOT_PATH
+from options.ownership import equity_stock_positions
+from options.symbols import is_option_row
 from datetime import date, datetime, timedelta, timezone
 from typing import Callable
 from urllib.parse import quote
@@ -56,7 +61,7 @@ def _get_algo_orders_since(session_start: str, mode: str, *, api: ApiRequest) ->
             raise ValueError("Algo order response was not a list")
         orders.extend(item for item in page if isinstance(item, dict))
         if len(page) < 500:
-            return orders
+            return [order for order in orders if not is_option_row(order)]
         after_order_id = str(page[-1].get("id") or "")
         if not after_order_id:
             raise ValueError("Algo order pagination omitted its last order ID")
@@ -229,7 +234,7 @@ def _get_algo_fill_activities(session_start: str, mode: str, *, api: ApiRequest)
             raise ValueError("Algo fill activity response was not a list")
         activities.extend(item for item in page if isinstance(item, dict))
         if len(page) < 100:
-            return activities
+            return [activity for activity in activities if not is_option_row(activity)]
         page_token = str(page[-1].get("id") or "")
         if not page_token:
             raise ValueError("Algo fill activity pagination omitted its next page ID")
@@ -249,7 +254,7 @@ def _get_open_orders(mode: str, *, api: ApiRequest) -> list[dict]:
             raise ValueError("Open order response was not a list")
         orders.extend(item for item in page if isinstance(item, dict))
         if len(page) < 500:
-            return orders
+            return [order for order in orders if not is_option_row(order)]
         after_order_id = str(page[-1].get("id") or "")
         if not after_order_id:
             raise ValueError("Open order pagination omitted its next page ID")
@@ -309,6 +314,27 @@ def _pending_buy_exposure(open_orders: list[dict], positions: dict[str, dict]) -
     return exposure
 
 
+def _options_cash_reserve(equity: float, account_id: str) -> float:
+    """Cash held back for the options sleeve: its equity less the defined loss it already has at risk.
+
+    Both figures come from the options risk snapshot, the same account's last published
+    options summary. If the snapshot is missing, unreadable, or for another account, the
+    sleeve's fixed share of the account is held back instead, so Equity cannot spend it.
+    """
+    fallback = max(0.0, equity) * float(load_options_config()["sleeve"]["account_share"])
+    try:
+        payload = json.loads(RISK_SNAPSHOT_PATH.read_text(encoding="utf-8"))
+        if str(payload.get("account_id") or "") != account_id:
+            raise ValueError("risk snapshot belongs to another account")
+        summary = payload["summary"]
+        sleeve_equity = float(summary["options_equity"])
+        committed = max(0.0, float(summary["max_loss_at_risk"]))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        log.warning("Options risk snapshot unusable for cash reserve (%s); holding the fixed options share", type(exc).__name__)
+        return fallback
+    return max(0.0, sleeve_equity - committed)
+
+
 def get_portfolio_state(
     mode: str = None,
     *,
@@ -352,7 +378,7 @@ def get_portfolio_state(
     reserve_value = sum(
         float(p.get("market_value", 0) or 0) for p in all_positions if is_cash_proxy(p.get("symbol"))
     )
-    positions_raw = [p for p in all_positions if not is_cash_proxy(p.get("symbol"))]
+    positions_raw = [p for p in equity_stock_positions(all_positions) if not is_cash_proxy(p.get("symbol"))]
 
     equity = float(account.get("equity", 0))
     cash = float(account.get("cash", 0)) + reserve_value
@@ -480,7 +506,8 @@ def get_portfolio_state(
         log.warning("Could not verify %s shortability/overnight asset metadata: %s", mode, exc)
 
     pending_buy_reservation = sum(pending_buy_value_by_ticker.values())
-    available_cash = cash - pending_buy_reservation
+    options_reserve = _options_cash_reserve(equity, str(account.get("id") or account.get("account_number") or ""))
+    available_cash = cash - pending_buy_reservation - options_reserve
     pending_new_symbols = {
         symbol for symbol in pending_buy_value_by_ticker
         if float((positions.get(symbol) or {}).get("qty", 0)) == 0

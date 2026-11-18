@@ -134,6 +134,18 @@ def _select_contracts(contracts: list[dict], *, spot: float, session_date: date)
     return [row for expiry_rows in by_expiration.values() for _strike, row in expiry_rows]
 
 
+def _capture_with_retries(client: OptionsPaperClient, symbol: str, **kwargs) -> dict:
+    """One underlying, retried on transient request errors such as read timeouts."""
+    for attempt in range(3):
+        try:
+            return capture_symbol(client, symbol, **kwargs)
+        except requests.RequestException:
+            if attempt == 2:
+                raise
+            sleep_time.sleep(2.0 ** attempt)
+    raise AssertionError("unreachable")
+
+
 def _fetch_snapshots(client: OptionsPaperClient, symbols: list[str], *, feed: str) -> dict[str, dict]:
     output: dict[str, dict] = {}
     for offset in range(0, len(symbols), MAX_QUOTE_BATCH):
@@ -438,7 +450,7 @@ def main() -> int:
             results, failures = [], []
             for symbol in symbols:
                 try:
-                    result = capture_symbol(
+                    result = _capture_with_retries(
                         client, symbol, session_date=now.date(), open_at=open_at,
                         close_at=close_at, feed=args.feed, phase=args.phase,
                     )
@@ -461,13 +473,15 @@ def main() -> int:
                 "results": results,
             }
             print(json.dumps(summary, sort_keys=True), flush=True)
-            outcome = "failed" if failures else "ok"
+            # A provider failure on one underlying is data, not a failed run: the others are archived.
+            # The unit fails only when nothing was captured at all.
+            outcome = "partial" if failures and results else "failed" if failures else "ok"
             _say(
                 f"Alpaca options {args.phase} capture {outcome} for {now.date()}: "
                 f"captured {len(results)} of {len(symbols)}, failed {len(failures)}.",
                 log_file,
             )
-            return 1 if failures else 0
+            return 1 if failures and not results else 0
         finally:
             fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 

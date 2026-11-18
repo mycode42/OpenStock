@@ -13,6 +13,15 @@ from typing import Any
 from runtime.paths import DATA_DIR
 
 
+# share_ownership: stock the options sleeve holds from assignments and exercises.
+# sleeve_activity: one row per broker activity id, with its cash flow and share change.
+# sleeve_base: the sleeve's starting equity and opening marks, written once.
+STREAMS = frozenset({
+    "orders", "fills", "greeks", "risk_daily", "assignment_events", "decisions", "iv_history", "strategy_greeks",
+    "share_ownership", "sleeve_activity", "sleeve_base",
+})
+
+
 def _json_default(value: Any):
     if is_dataclass(value):
         return asdict(value)
@@ -33,7 +42,7 @@ class OptionsJournal:
         self.account_digest = digest
 
     def append(self, name: str, payload: dict) -> None:
-        if name not in {"orders", "fills", "greeks", "risk_daily", "assignment_events", "decisions", "iv_history", "strategy_greeks"}:
+        if name not in STREAMS:
             raise ValueError("unsupported options journal stream")
         path = self.directory / f"{name}.jsonl"
         row = {"logged_at": datetime.now().astimezone().isoformat(), "account_digest": self.account_digest, **payload}
@@ -47,7 +56,7 @@ class OptionsJournal:
                 fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
 
     def records(self, name: str) -> list[dict]:
-        if name not in {"orders", "fills", "greeks", "risk_daily", "assignment_events", "decisions", "iv_history", "strategy_greeks"}:
+        if name not in STREAMS:
             raise ValueError("unsupported options journal stream")
         path = self.directory / f"{name}.jsonl"
         if not path.exists():
@@ -56,7 +65,7 @@ class OptionsJournal:
             return [json.loads(line) for line in stream if line.strip()]
 
     def latest(self, name: str) -> dict | None:
-        if name not in {"orders", "fills", "greeks", "risk_daily", "assignment_events", "decisions", "iv_history", "strategy_greeks"}:
+        if name not in STREAMS:
             raise ValueError("unsupported options journal stream")
         path = self.directory / f"{name}.jsonl"
         try:
@@ -81,7 +90,7 @@ class OptionsJournal:
 
     def latest_matching(self, name: str, field: str, value: str) -> dict | None:
         """Return the newest row matching a field."""
-        if name not in {"orders", "fills", "greeks", "risk_daily", "assignment_events", "decisions", "iv_history", "strategy_greeks"}:
+        if name not in STREAMS:
             raise ValueError("unsupported options journal stream")
         path = self.directory / f"{name}.jsonl"
         match = None
@@ -103,7 +112,7 @@ class OptionsJournal:
         return match
 
     def contains(self, name: str, field: str, value: str) -> bool:
-        if name not in {"orders", "fills", "greeks", "risk_daily", "assignment_events", "decisions", "iv_history", "strategy_greeks"}:
+        if name not in STREAMS:
             raise ValueError("unsupported options journal stream")
         path = self.directory / f"{name}.jsonl"
         try:
@@ -124,7 +133,7 @@ class OptionsJournal:
 
     def rows(self, name: str) -> list[dict]:
         """Read a journal stream in append order for strategy lifecycle recovery."""
-        if name not in {"orders", "fills", "greeks", "risk_daily", "assignment_events", "decisions", "iv_history", "strategy_greeks"}:
+        if name not in STREAMS:
             raise ValueError("unsupported options journal stream")
         path = self.directory / f"{name}.jsonl"
         result = []

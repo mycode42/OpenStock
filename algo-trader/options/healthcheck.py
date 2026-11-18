@@ -165,8 +165,8 @@ def build_report(
     algo_account_id = ""
     if algo_account:
         algo_account_id = str(algo_account.get("id") or algo_account.get("account_number") or "")
-    if options_account_id and algo_account_id and options_account_id == algo_account_id:
-        problems.append(_problem("paper_account_mismatch", "Options and equity credentials resolve to the same paper account"))
+    if options_account_id and algo_account_id and options_account_id != algo_account_id:
+        problems.append(_problem("paper_account_mismatch", "Options and equity credentials resolve to different paper accounts; the options sleeve shares the equity account"))
 
     positions: list[dict] | None = None
     open_orders: list[dict] | None = None

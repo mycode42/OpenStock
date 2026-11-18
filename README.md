@@ -62,7 +62,7 @@ The Algo Trader includes a rule-based equity coordinator with a regime committee
 
 Requirements: Python 3.12 and Poetry 2.x (Python 3.11 and 3.13 are not supported), plus a C compiler toolchain for the optional Cython extensions.
 
-1. Add `ALPACA_EQUITY_API_KEY`, `ALPACA_EQUITY_API_SECRET` and `ALPACA_EQUITY_ACCOUNT_ID` to the root `.env`. For the options sleeve, add the `ALPACA_OPTIONS_*` set. Keep the Alpaca URLs on paper.
+1. Add `ALPACA_EQUITY_API_KEY`, `ALPACA_EQUITY_API_SECRET` and `ALPACA_EQUITY_ACCOUNT_ID` to the root `.env`. For the options sleeve, add the `ALPACA_OPTIONS_*` set with the same account as the equity keys. Keep the Alpaca URLs on paper.
 2. Leave `ALGO_TRADER_ROOT=./algo-trader` as it is.
 3. Run the one-time setup from the subtree, with the Telegram chat that receives the reports:
 
@@ -111,7 +111,7 @@ Notes:
 
 - The web container runs the Alpaca monitor every 30 seconds when Alpaca credentials are set, so no second container is needed. Its database is created on first start. To run one cycle by hand: `docker exec openstock node scripts/monitor.js`.
 - Mounting `algo-trader` read-only is what lets the Algo pages read their data and strategy settings. Without it, those pages show an error. The mount is read-only, so the container cannot change the Algo files.
-- Keep `ALGO_TRADER_ROOT` as `./algo-trader`, and keep `ALPACA_OPTIONS_ACCOUNT_ID` in `.env`. The options history is keyed by that ID.
+- Keep `ALGO_TRADER_ROOT` as `./algo-trader`, and keep `ALPACA_OPTIONS_ACCOUNT_ID` in `.env`, equal to the Equity account ID. The options history is keyed by that ID.
 - To update, pull the repository, rebuild the image, and recreate the container with the same arguments. The data volume is kept.
 
 ## Checks

@@ -31,6 +31,8 @@ from options.market_inputs import (
 )
 from options.journal import OptionsJournal
 from options.snapshots import TRADING_MODE as OPTIONS_TRADING_MODE
+from options.snapshots import previous_close_equity
+from options import sleeve_ledger
 from options.iv_history import seed_theta_iv_history
 from options.models import GreeksSnapshot, OptionContract, OptionLeg
 from options.assignment import simulate_early_assignment
@@ -60,12 +62,15 @@ from strategies.options.long_volatility import (
     historical_iv_percentile,
     long_volatility_exit_reason,
 )
-from strategies.options.vrp import VolatilityRiskPremiumStrategy
+from strategies.options.vrp import VolatilityRiskPremiumStrategy, vrp_exit_reason
 
 
 LOG = logging.getLogger(__name__)
 _OCC_LIKE = re.compile(r"^[A-Z0-9.]{1,6}\d{6}[CP]\d{8}$")
 _US_EQUITY_TZ = ZoneInfo("America/New_York")
+VRP_STRATEGY_ID = VolatilityRiskPremiumStrategy.strategy_id
+VRP_EXIT_KIND = "vrp_exit"
+DIRECTIONAL_EXIT_KIND = "directional_overlay_exit"
 
 
 def _live_options_underlyings() -> list[str]:
@@ -902,6 +907,449 @@ def _directional_overlay_exit_plans(
     return plans
 
 
+def _vrp_exit_plans(
+    *,
+    journal: OptionsJournal,
+    broker_orders: list[dict],
+    positions: list[dict],
+    position_audit: list[dict],
+    now: datetime,
+    config: dict,
+    slippage_per_contract: float,
+) -> list[dict]:
+    """Manage filled VRP iron condors: close on the stop or the holding limit at current broker marks."""
+    broker_by_client_id = {
+        str(order.get("client_order_id") or ""): order
+        for order in broker_orders if order.get("client_order_id")
+    }
+    latest_records = {}
+    for record in journal.rows("orders"):
+        client_order_id = str(record.get("client_order_id") or "")
+        if client_order_id:
+            latest_records[client_order_id] = record
+    already_closed = {
+        str(row.get("entry_client_order_id"))
+        for row in latest_records.values()
+        if row.get("kind") == VRP_EXIT_KIND
+        and str(((row.get("broker_response") or {}).get("status") or "")).lower() == "filled"
+    }
+    position_by_symbol = {str(row.get("symbol") or "").upper(): row for row in positions if row.get("symbol")}
+    audit_by_symbol = {str(row.get("symbol") or "").upper(): row for row in position_audit if row.get("symbol")}
+    plans = []
+    for record in latest_records.values():
+        signal = record.get("signal") or {}
+        if signal.get("strategy") != VRP_STRATEGY_ID:
+            continue
+        entry_client_order_id = str(record.get("client_order_id") or "")
+        if not entry_client_order_id or entry_client_order_id in already_closed:
+            continue
+        payload = record.get("order") or {}
+        response = record.get("broker_response") or {}
+        broker_order = broker_by_client_id.get(entry_client_order_id) or response
+        if str(broker_order.get("status") or "").lower() not in {"filled", "partially_filled"}:
+            continue
+        entry_legs = payload.get("legs") or []
+        if len(entry_legs) != 4:
+            continue
+        actual_legs = []
+        filled_units = []
+        valid = True
+        for leg in entry_legs:
+            symbol = str(leg.get("symbol") or "").upper()
+            position = position_by_symbol.get(symbol)
+            audit = audit_by_symbol.get(symbol)
+            ratio = int(_safe_number(leg.get("ratio_qty"), 0))
+            qty = int(_safe_number((position or {}).get("qty"), 0))
+            side = str(leg.get("side") or "").lower()
+            expected_sign = 1 if side == "buy" else -1 if side == "sell" else 0
+            if (
+                not position or not audit or ratio <= 0 or expected_sign == 0
+                or qty * expected_sign <= 0 or abs(qty) % ratio
+            ):
+                valid = False
+                break
+            filled_units.append(abs(qty) // ratio)
+            actual_legs.append((leg, position, audit, ratio, qty))
+        if not valid or not filled_units or min(filled_units) <= 0 or len(set(filled_units)) != 1:
+            continue
+        units = filled_units[0]
+        recorded_fill_units = int(_safe_number(broker_order.get("filled_qty"), _safe_number(payload.get("qty"), 0)))
+        if recorded_fill_units <= 0 or units != recorded_fill_units:
+            continue
+        entry_credit = 0.0
+        current_value = 0.0
+        close_legs = []
+        leg_units = 0
+        multipliers = set()
+        for leg, position, audit, ratio, qty in actual_legs:
+            side = str(leg.get("side") or "").lower()
+            multiplier = int(_safe_number(audit.get("multiplier"), 100))
+            multipliers.add(multiplier)
+            sign = 1.0 if side == "buy" else -1.0
+            # Entry credit is the premium received, net of premium paid, at the fill prices.
+            entry_credit -= sign * _safe_number(position.get("avg_entry_price")) * abs(qty) * multiplier
+            # Closing a short leg buys it back at the ask; closing a long leg sells it at the bid.
+            close_mark = _safe_number(audit.get("ask" if side == "sell" else "bid"))
+            if close_mark <= 0:
+                valid = False
+                break
+            current_value += sign * close_mark * abs(qty) * multiplier
+            close_legs.append({
+                "symbol": str(leg.get("symbol")).upper(),
+                "ratio_qty": str(ratio),
+                "side": "sell" if side == "buy" else "buy",
+                "position_intent": "sell_to_close" if side == "buy" else "buy_to_close",
+            })
+            leg_units += ratio
+        if not valid or entry_credit <= 0 or len(multipliers) != 1:
+            continue
+        try:
+            entry_stamp = datetime.fromisoformat(str(signal.get("created_at")).replace("Z", "+00:00"))
+            if entry_stamp.tzinfo is None or entry_stamp.utcoffset() is None:
+                continue
+        except (TypeError, ValueError):
+            continue
+        market_date = now.astimezone(_US_EQUITY_TZ).date()
+        held_days = max(0, (market_date - entry_stamp.astimezone(_US_EQUITY_TZ).date()).days)
+        # The position value is negative for a short condor; PnL if closed now is credit plus that value.
+        pnl_if_closed = entry_credit + current_value
+        exit_reason = vrp_exit_reason(
+            entry_credit=entry_credit, pnl_if_closed=pnl_if_closed, held_days=held_days, config=config,
+        )
+        multiplier = next(iter(multipliers))
+        # Positive limit = net debit paid to buy the condor back, plus the modelled slippage.
+        close_limit = -current_value / max(units * multiplier, 1)
+        close_limit += slippage_per_contract * leg_units / multiplier
+        plans.append({
+            "entry_client_order_id": entry_client_order_id,
+            "underlying": signal.get("underlying"),
+            "structure_id": signal.get("structure_id"),
+            "structure_type": signal.get("structure_type"),
+            "entry_reason": signal.get("reason"),
+            "entry_credit": entry_credit,
+            "current_value": current_value,
+            "pnl_if_closed": pnl_if_closed,
+            "held_days": held_days,
+            "exit_reason": exit_reason,
+            "contracts": units,
+            "order": {
+                "order_class": "mleg",
+                "qty": str(units),
+                "type": "limit",
+                "limit_price": str(round(close_limit, 2)),
+                "time_in_force": "day",
+                "legs": close_legs,
+            } if exit_reason else None,
+        })
+    return plans
+
+
+_MARK_FIELDS = (
+    "entry_debit", "entry_credit", "current_value", "pnl_if_closed", "held_days",
+    "days_to_expiry", "greek_path_point", "exit_reason",
+)
+
+
+def _process_exit_plans(
+    plans: list[dict],
+    *,
+    kind: str,
+    mark_kind: str,
+    label: str,
+    account_id: str,
+    now: datetime,
+    journal: OptionsJournal,
+    all_orders: list[dict],
+    client,
+    submit: bool,
+    lifecycle_decisions: list[dict],
+) -> set[str]:
+    """Journal each open structure's mark, then submit its close at most once per exit reason.
+
+    Shared by every structure that exits in the cycle. Returns the underlyings still under management.
+    """
+    managed: set[str] = set()
+    for plan in plans:
+        underlying = str(plan.get("underlying") or "").upper()
+        if underlying:
+            managed.add(underlying)
+        journal.append("strategy_greeks", {
+            "kind": mark_kind,
+            "entry_client_order_id": plan["entry_client_order_id"],
+            "underlying": underlying,
+            "structure_id": plan.get("structure_id"),
+            **{field: plan.get(field) for field in _MARK_FIELDS},
+        })
+        if not plan["exit_reason"]:
+            continue
+        identity = (
+            f"{account_id}:{now.astimezone(_US_EQUITY_TZ).date()}:{kind}:"
+            f"{plan['entry_client_order_id']}:{plan['exit_reason']}"
+        )
+        exit_client_order_id = "optx-" + hashlib.sha256(identity.encode()).hexdigest()[:30]
+        prior_intent = journal.latest_matching("orders", "client_order_id", exit_client_order_id)
+        prior_broker_order = next(
+            (order for order in all_orders if str(order.get("client_order_id") or "") == exit_client_order_id),
+            None,
+        )
+        result = {
+            "kind": kind,
+            "underlying": underlying,
+            "structure_id": plan.get("structure_id"),
+            "entry_client_order_id": plan["entry_client_order_id"],
+            "client_order_id": exit_client_order_id,
+            "exit_reason": plan["exit_reason"],
+            "entry_reason": plan.get("entry_reason"),
+            **{field: plan.get(field) for field in _MARK_FIELDS if field != "exit_reason"},
+            "approved": False,
+        }
+        if prior_broker_order or (
+            prior_intent is not None
+            and (not submit or prior_intent.get("status") != "dry_run")
+        ):
+            result["reason"] = f"this {label} exit already has an order intent"
+        else:
+            close_payload = {**plan["order"], "client_order_id": exit_client_order_id}
+            result.update({
+                "approved": True,
+                "order": close_payload,
+                "status": "dry_run" if not submit else "submitting",
+            })
+            base = {
+                "kind": kind,
+                "client_order_id": exit_client_order_id,
+                "entry_client_order_id": plan["entry_client_order_id"],
+                "order": close_payload,
+                "exit_reason": plan["exit_reason"],
+                "mark": plan,
+            }
+            if submit:
+                journal.append("orders", {**base, "status": "submitting"})
+                response = client.submit_order(close_payload)
+                result["broker_order"] = response
+                result["status"] = str(response.get("status") or "accepted").lower()
+                journal.append("orders", {**base, "status": "submitted", "broker_response": response})
+            else:
+                journal.append("orders", {**base, "status": "dry_run"})
+        lifecycle_decisions.append(result)
+    return managed
+
+
+_TERMINAL_ORDER_STATUSES = {"filled", "canceled", "expired", "rejected"}
+_SHARE_SALE_BAND = 0.0025  # execution.marketable_limit_band_bps: 25 bp through the quote
+
+
+VRP_ASSIGNMENT_KIND = "vrp_assignment_close"
+
+
+def _vrp_assignment_close_plans(
+    *,
+    journal: OptionsJournal,
+    positions: list[dict],
+    position_audit: list[dict],
+    now: datetime,
+    slippage_per_contract: float,
+) -> tuple[list[dict], set[str]]:
+    """Close the surviving legs of a VRP condor once one of its legs was assigned or exercised.
+
+    A condor with a leg gone is otherwise unmanaged. Only a leg explained by an assignment or
+    exercise in the sleeve ledger triggers this; a leg that expired worthless does not. Returns the
+    close plans and every underlying with a broken condor, so shares are not sold while legs remain.
+    """
+    assigned = {
+        str(row.get("symbol") or "").upper()
+        for row in journal.records("sleeve_activity")
+        if row.get("activity_type") in {"OPASN", "OPEXC"}
+    }
+    position_by_symbol = {str(row.get("symbol") or "").upper(): row for row in positions if row.get("symbol")}
+    audit_by_symbol = {str(row.get("symbol") or "").upper(): row for row in position_audit if row.get("symbol")}
+    latest: dict[str, dict] = {}
+    for record in journal.rows("orders"):
+        client_order_id = str(record.get("client_order_id") or "")
+        if client_order_id:
+            latest[client_order_id] = record
+    plans: list[dict] = []
+    broken: set[str] = set()
+    for record in latest.values():
+        signal = record.get("signal") or {}
+        if signal.get("strategy") != VRP_STRATEGY_ID:
+            continue
+        if str(((record.get("broker_response") or {}).get("status") or "")).lower() not in {"filled", "partially_filled"}:
+            continue
+        entry_client_order_id = str(record.get("client_order_id") or "")
+        entry_legs = (record.get("order") or {}).get("legs") or []
+        symbols = [str(leg.get("symbol") or "").upper() for leg in entry_legs]
+        missing = [symbol for symbol in symbols if symbol not in position_by_symbol]
+        if not missing or not any(symbol in assigned for symbol in missing):
+            continue
+        remaining = [symbol for symbol in symbols if symbol in position_by_symbol]
+        if not remaining:
+            continue
+        broken.add(str(signal.get("underlying") or "").upper())
+        entry_side = {str(leg.get("symbol") or "").upper(): str(leg.get("side") or "").lower() for leg in entry_legs}
+        quantities = {abs(int(_safe_number(position_by_symbol[symbol].get("qty"), 0))) for symbol in remaining}
+        if len(quantities) != 1 or 0 in quantities or any(symbol not in audit_by_symbol for symbol in remaining):
+            continue  # Fail closed: no close without a unit size and marks for every leg.
+        units = quantities.pop()
+        legs_to_close = []
+        value = 0.0
+        multipliers = set()
+        for symbol in remaining:
+            audit = audit_by_symbol[symbol]
+            side = entry_side.get(symbol, "")
+            multiplier = int(_safe_number(audit.get("multiplier"), 100))
+            multipliers.add(multiplier)
+            sign = 1.0 if side == "buy" else -1.0
+            mark = _safe_number(audit.get("ask" if side == "sell" else "bid"))
+            if mark <= 0:
+                value = None
+                break
+            value += sign * mark * units * multiplier
+            legs_to_close.append({
+                "symbol": symbol,
+                "ratio_qty": "1",
+                "side": "sell" if side == "buy" else "buy",
+                "position_intent": "sell_to_close" if side == "buy" else "buy_to_close",
+            })
+        if value is None or len(multipliers) != 1:
+            continue
+        if len(legs_to_close) >= 2:
+            # Closing a multi-leg structure at its net mark, plus modelled slippage per contract.
+            multiplier = next(iter(multipliers))
+            close_limit = -value / max(units * multiplier, 1) + slippage_per_contract * len(legs_to_close) / multiplier
+            order = {
+                "order_class": "mleg",
+                "qty": str(units),
+                "type": "limit",
+                "limit_price": str(round(close_limit, 2)),
+                "time_in_force": "day",
+                "legs": legs_to_close,
+            }
+        else:
+            leg = legs_to_close[0]
+            audit = audit_by_symbol[leg["symbol"]]
+            # A single leg is closed through the quote, 25 bp inside it, like the share sales.
+            # Round toward the inside of the market: down for a sell, up for a buy.
+            if leg["side"] == "sell":
+                price = math.floor(_safe_number(audit.get("bid")) * (1 - _SHARE_SALE_BAND) * 100) / 100
+            else:
+                price = math.ceil(_safe_number(audit.get("ask")) * (1 + _SHARE_SALE_BAND) * 100) / 100
+            order = {
+                "symbol": leg["symbol"],
+                "qty": str(units),
+                "side": leg["side"],
+                "type": "limit",
+                "limit_price": f"{max(price, 0.01):.2f}",
+                "time_in_force": "day",
+            }
+        plans.append({
+            "entry_client_order_id": entry_client_order_id,
+            "underlying": str(signal.get("underlying") or "").upper(),
+            "structure_id": signal.get("structure_id"),
+            "entry_reason": signal.get("reason"),
+            "assigned_legs": missing,
+            "exit_reason": "assignment_leg_closed",
+            "contracts": units,
+            "order": order,
+        })
+    return plans, broken
+
+
+def _owned_share_sales(
+    *,
+    client,
+    journal: OptionsJournal,
+    account_id: str,
+    owned_rows: list[dict],
+    now: datetime,
+    submit: bool,
+    lifecycle_decisions: list[dict],
+    blocked_underlyings: set[str] = frozenset(),
+) -> None:
+    """Sell the shares the sleeve holds from assignments, or buy them back if it is short.
+    Nothing is sold for an underlying whose broken condor still has legs open: a short call left
+    without its shares would be naked.
+
+    One sale per symbol at a time. A new sale waits for the earlier one to finish and to be
+    recorded in the sleeve ledger, so the same shares are never offered twice.
+    """
+    if not owned_rows:
+        return
+    since = (now - timedelta(days=5)).isoformat()
+    sleeve_orders = [
+        order for order in client.stock_orders_since(since)
+        if str(order.get("client_order_id") or "").startswith("optstk-")
+    ]
+    filled = sleeve_ledger.filled_by_order(journal)
+    session_date = now.astimezone(_US_EQUITY_TZ).date()
+    for row in owned_rows:
+        symbol = str(row.get("symbol") or "").upper()
+        shares = float(row.get("qty") or 0)
+        quantity = int(abs(shares))
+        if not symbol or quantity <= 0:
+            continue
+        side = "sell" if shares > 0 else "buy"
+        result = {"kind": sleeve_ledger.SHARE_SALE_KIND, "underlying": symbol, "side": side, "quantity": quantity, "approved": False}
+        if symbol in blocked_underlyings:
+            result["reason"] = "the condor on this underlying still has legs open"
+            lifecycle_decisions.append(result)
+            continue
+        mine = [order for order in sleeve_orders if str(order.get("symbol") or "").upper() == symbol]
+        if any(str(order.get("status") or "").lower() not in _TERMINAL_ORDER_STATUSES for order in mine):
+            result["reason"] = "an earlier share sale for this symbol is still open"
+            lifecycle_decisions.append(result)
+            continue
+        if any(float(order.get("filled_qty") or 0) > filled.get(str(order.get("id")), 0.0) + 1e-9 for order in mine):
+            result["reason"] = "an earlier share sale has fills not yet in the sleeve ledger"
+            lifecycle_decisions.append(result)
+            continue
+        identity = f"{account_id}:{session_date}:{sleeve_ledger.SHARE_SALE_KIND}:{symbol}:{side}:{quantity}"
+        client_order_id = "optstk-" + hashlib.sha256(identity.encode()).hexdigest()[:30]
+        if any(str(order.get("client_order_id") or "") == client_order_id for order in mine):
+            result["reason"] = "this share sale already has an order intent"
+            lifecycle_decisions.append(result)
+            continue
+        try:
+            bid, ask = client.stock_bid_ask(symbol)
+        except Exception as exc:
+            result["reason"] = f"no usable quote: {type(exc).__name__}"
+            lifecycle_decisions.append(result)
+            continue
+        limit = bid * (1 - _SHARE_SALE_BAND) if side == "sell" else ask * (1 + _SHARE_SALE_BAND)
+        payload = {
+            "symbol": symbol,
+            "qty": str(quantity),
+            "side": side,
+            "type": "limit",
+            "limit_price": f"{limit:.2f}",
+            "time_in_force": "day",
+            "client_order_id": client_order_id,
+        }
+        base = {
+            "kind": sleeve_ledger.SHARE_SALE_KIND,
+            "client_order_id": client_order_id,
+            "underlying": symbol,
+            "order": payload,
+            "owned_shares": shares,
+            "bid": bid,
+            "ask": ask,
+        }
+        result.update({
+            "approved": True,
+            "order": payload,
+            "status": "dry_run" if not submit else "submitting",
+        })
+        if submit:
+            journal.append("orders", {**base, "status": "submitting"})
+            response = client.submit_order(payload, multiplier=1.0)
+            result["broker_order"] = response
+            result["status"] = str(response.get("status") or "accepted").lower()
+            journal.append("orders", {**base, "status": "submitted", "broker_response": response})
+        else:
+            journal.append("orders", {**base, "status": "dry_run"})
+        lifecycle_decisions.append(result)
+
+
 def _daily_order_count(orders: list[dict], now: datetime) -> int:
     count = 0
     for order in orders:
@@ -948,16 +1396,11 @@ def run_paper_cycle(
     account = client.verify_account()
     algo = algo_client or AlgoAlpaca()
     algo_account = algo.account()
-    if str(account.get("id") or account.get("account_number")) == str(algo_account.get("id") or algo_account.get("account_number")):
-        raise RuntimeError("Options and Algo API credentials resolve to the same account")
-    option_account_equity = _safe_number(account.get("equity"))
-    if option_account_equity <= 0:
-        raise RuntimeError("options account equity is unavailable for options risk checks")
-    previous_options_equity = _safe_number(account.get("last_equity"))
-    options_daily_pnl_pct = (
-        (option_account_equity - previous_options_equity) / previous_options_equity
-        if previous_options_equity > 0 else None
-    )
+    if str(account.get("id") or account.get("account_number")) != str(algo_account.get("id") or algo_account.get("account_number")):
+        raise RuntimeError("Options and Equity API credentials must resolve to the shared paper account")
+    account_equity = _safe_number(account.get("equity"))
+    if account_equity <= 0:
+        raise RuntimeError("shared account equity is unavailable for options risk checks")
     # Trading level may be intentionally downgraded below approval level.
     trading_level_raw = account.get("options_trading_level")
     approved_level_raw = account.get("options_approved_level")
@@ -978,6 +1421,16 @@ def run_paper_cycle(
         market_inputs=market_inputs,
     )
     journal = OptionsJournal(client.account_id)
+    # The sleeve's own equity: its base plus its P&L. Risk limits are sized on it, not on the account.
+    sleeve_state = sleeve_ledger.state(
+        client, account_equity=account_equity, share=float(config["sleeve"]["account_share"]), now=now, journal=journal,
+    )
+    options_sleeve_equity = sleeve_state["equity"]
+    previous_sleeve_equity = previous_close_equity(client.account_id)
+    options_daily_pnl_pct = (
+        (options_sleeve_equity - previous_sleeve_equity) / previous_sleeve_equity
+        if previous_sleeve_equity and previous_sleeve_equity > 0 else None
+    )
     for order in all_orders:
         filled_qty = _safe_number(order.get("filled_qty"))
         client_order_id = str(order.get("client_order_id") or "")
@@ -1336,7 +1789,7 @@ def run_paper_cycle(
         "count": pending_order_count,
         "symbols": sorted(pending_order_symbols),
     }
-    option_account_stock_exposures = _stock_position_exposures(client, option_positions_all)
+    option_account_stock_exposures = _stock_position_exposures(client, sleeve_state["owned_rows"])
     data_quality.extend(pending_data_quality)
     if data_quality:
         raise RuntimeError("cannot value current option holdings: " + "; ".join(data_quality))
@@ -1472,95 +1925,41 @@ def run_paper_cycle(
         config=directional_config,
         slippage_per_contract=float(config.get("costs", {}).get("slippage_per_contract_usd", 5.0)),
     )
-    managed_directional_underlyings = set()
-    for plan in directional_overlay_exit_plans:
-        underlying = str(plan.get("underlying") or "").upper()
-        if underlying:
-            managed_directional_underlyings.add(underlying)
-        journal.append("strategy_greeks", {
-            "kind": "directional_overlay_position_mark",
-            "entry_client_order_id": plan["entry_client_order_id"],
-            "underlying": underlying,
-            "structure_id": plan.get("structure_id"),
-            "entry_debit": plan["entry_debit"],
-            "current_value": plan["current_value"],
-            "held_days": plan["held_days"],
-            "days_to_expiry": plan["days_to_expiry"],
-            "greek_path_point": plan["greek_path_point"],
-            "exit_reason": plan["exit_reason"],
-        })
-        if not plan["exit_reason"]:
-            continue
-        identity = (
-            f"{account_id}:{now.astimezone(_US_EQUITY_TZ).date()}:directional_overlay_exit:"
-            f"{plan['entry_client_order_id']}:{plan['exit_reason']}"
-        )
-        exit_client_order_id = "optx-" + hashlib.sha256(identity.encode()).hexdigest()[:30]
-        prior_intent = journal.latest_matching("orders", "client_order_id", exit_client_order_id)
-        prior_broker_order = next(
-            (order for order in all_orders if str(order.get("client_order_id") or "") == exit_client_order_id),
-            None,
-        )
-        result = {
-            "kind": "directional_overlay_exit",
-            "underlying": underlying,
-            "structure_id": plan.get("structure_id"),
-            "entry_client_order_id": plan["entry_client_order_id"],
-            "client_order_id": exit_client_order_id,
-            "exit_reason": plan["exit_reason"],
-            "entry_reason": plan.get("entry_reason"),
-            "entry_debit": plan["entry_debit"],
-            "current_value": plan["current_value"],
-            "days_to_expiry": plan["days_to_expiry"],
-            "greek_path_point": plan["greek_path_point"],
-            "approved": False,
-        }
-        if prior_broker_order or (
-            prior_intent is not None
-            and (not submit or prior_intent.get("status") != "dry_run")
-        ):
-            result["reason"] = "this directional-overlay exit already has an order intent"
-        else:
-            close_payload = {**plan["order"], "client_order_id": exit_client_order_id}
-            result.update({
-                "approved": True,
-                "order": close_payload,
-                "status": "dry_run" if not submit else "submitting",
-            })
-            if submit:
-                journal.append("orders", {
-                    "kind": "directional_overlay_exit",
-                    "status": "submitting",
-                    "client_order_id": exit_client_order_id,
-                    "entry_client_order_id": plan["entry_client_order_id"],
-                    "order": close_payload,
-                    "exit_reason": plan["exit_reason"],
-                    "mark": plan,
-                })
-                response = client.submit_order(close_payload)
-                result["broker_order"] = response
-                result["status"] = str(response.get("status") or "accepted").lower()
-                journal.append("orders", {
-                    "kind": "directional_overlay_exit",
-                    "status": "submitted",
-                    "client_order_id": exit_client_order_id,
-                    "entry_client_order_id": plan["entry_client_order_id"],
-                    "order": close_payload,
-                    "broker_response": response,
-                    "exit_reason": plan["exit_reason"],
-                    "mark": plan,
-                })
-            else:
-                journal.append("orders", {
-                    "kind": "directional_overlay_exit",
-                    "status": "dry_run",
-                    "client_order_id": exit_client_order_id,
-                    "entry_client_order_id": plan["entry_client_order_id"],
-                    "order": close_payload,
-                    "exit_reason": plan["exit_reason"],
-                    "mark": plan,
-                })
-        lifecycle_decisions.append(result)
+    managed_directional_underlyings = _process_exit_plans(
+        directional_overlay_exit_plans,
+        kind=DIRECTIONAL_EXIT_KIND,
+        mark_kind="directional_overlay_position_mark",
+        label="directional-overlay",
+        account_id=account_id,
+        now=now,
+        journal=journal,
+        all_orders=all_orders,
+        client=client,
+        submit=submit,
+        lifecycle_decisions=lifecycle_decisions,
+    )
+    vrp_exit_plans = _vrp_exit_plans(
+        journal=journal,
+        broker_orders=all_orders,
+        positions=option_positions_all,
+        position_audit=position_audit,
+        now=now,
+        config=config["vrp"],
+        slippage_per_contract=float(config.get("costs", {}).get("slippage_per_contract_usd", 5.0)),
+    )
+    managed_vrp_underlyings = _process_exit_plans(
+        vrp_exit_plans,
+        kind=VRP_EXIT_KIND,
+        mark_kind="vrp_position_mark",
+        label="VRP",
+        account_id=account_id,
+        now=now,
+        journal=journal,
+        all_orders=all_orders,
+        client=client,
+        submit=submit,
+        lifecycle_decisions=lifecycle_decisions,
+    )
 
     # The volatile-regime sleeve gets first claim on an underlying; open sleeve
     # positions are managed before new strategy entries are considered.
@@ -1574,7 +1973,37 @@ def run_paper_cycle(
         else 0.0,
         entry[0].underlying,
     ))
-    seen_underlyings = set(managed_long_vol_underlyings) | managed_directional_underlyings
+    assignment_plans, broken_condors = _vrp_assignment_close_plans(
+        journal=journal,
+        positions=option_positions_all,
+        position_audit=position_audit,
+        now=now,
+        slippage_per_contract=float(config.get("costs", {}).get("slippage_per_contract_usd", 5.0)),
+    )
+    managed_assignment_underlyings = _process_exit_plans(
+        assignment_plans,
+        kind=VRP_ASSIGNMENT_KIND,
+        mark_kind="vrp_assignment_mark",
+        label="VRP assignment",
+        account_id=account_id,
+        now=now,
+        journal=journal,
+        all_orders=all_orders,
+        client=client,
+        submit=submit,
+        lifecycle_decisions=lifecycle_decisions,
+    )
+    _owned_share_sales(
+        client=client,
+        journal=journal,
+        account_id=account_id,
+        owned_rows=sleeve_state["owned_rows"],
+        now=now,
+        submit=submit,
+        lifecycle_decisions=lifecycle_decisions,
+        blocked_underlyings=broken_condors | managed_assignment_underlyings,
+    )
+    seen_underlyings = set(managed_long_vol_underlyings) | managed_directional_underlyings | managed_vrp_underlyings
     decisions = lifecycle_decisions
     vrp_entry_intents_today = {}
     for row in journal.rows("orders"):
@@ -1628,8 +2057,9 @@ def run_paper_cycle(
         if client_order_id:
             directional_entry_intents_today[client_order_id] = True
     directional_entries_today = len(directional_entry_intents_today)
+    # Close history is the sleeve's own equity series, so the drawdown is the sleeve's drawdown.
     options_drawdown_pct = _rolling_drawdown_pct(
-        account_id, option_account_equity, int(config["risk"]["rolling_drawdown_sessions"]),
+        account_id, options_sleeve_equity, int(config["risk"]["rolling_drawdown_sessions"]),
     )
     for signal, chain, _closes in candidates:
         if (
@@ -1701,7 +2131,7 @@ def run_paper_cycle(
         buying_power = _safe_number(account.get("options_buying_power", account.get("buying_power")), math.inf)
         decision = manager.size_and_validate(
             signal,
-            options_equity=option_account_equity,
+            options_equity=options_sleeve_equity,
             options_equity_positions=option_account_stock_exposures,
             option_positions=staged_options,
             existing_option_structures=staged_structures,
@@ -1807,14 +2237,14 @@ def run_paper_cycle(
         "stress_iv_shock": float(config["risk"]["stress_iv_shock"]),
     }
     option_only = summarize_portfolio(
-        options_equity=option_account_equity,
+        options_equity=options_sleeve_equity,
         positions=published_rows,
         data_quality=data_quality,
         **stress_kwargs,
     )
     publish_risk_snapshot(option_only, account_id=account_id)
     full_summary = summarize_portfolio(
-        options_equity=option_account_equity,
+        options_equity=options_sleeve_equity,
         positions=published_rows,
         data_quality=data_quality,
         **stress_kwargs,
@@ -1824,7 +2254,7 @@ def run_paper_cycle(
         "dry_run": not submit,
         "regime": regime,
         "volatility_state": volatility_state,
-        "options_equity": option_account_equity,
+        "options_equity": options_sleeve_equity,
         "options_daily_pnl_pct": options_daily_pnl_pct,
         "summary": full_summary.to_dict(),
         "options_account_summary": option_only.to_dict(),

@@ -31,4 +31,25 @@ def parse_occ_symbol(symbol: str, *, multiplier: int = 100, exercise_style: str 
     )
 
 
-__all__ = ["parse_occ_symbol"]
+# Client-order-id prefixes the options sleeve uses for its orders. optx- closes option structures;
+# optstk- sells or buys back shares the sleeve holds from assignments. Equity never sees either.
+OPTIONS_CLIENT_ID_PREFIXES = ("optx-", "optstk-")
+
+
+def is_option_row(row: dict) -> bool:
+    """True for a broker position or order that belongs to the options sleeve.
+
+    Alpaca tags option contracts with asset_class us_option, and multi-leg
+    option orders carry order_class mleg. The OCC symbol shape is the fallback.
+    Orders the sleeve placed in shares carry an options client id prefix.
+    """
+    if str(row.get("asset_class") or "").lower() == "us_option":
+        return True
+    if str(row.get("order_class") or "").lower() == "mleg":
+        return True
+    if str(row.get("client_order_id") or "").startswith(OPTIONS_CLIENT_ID_PREFIXES):
+        return True
+    return bool(_OCC.fullmatch(str(row.get("symbol") or "").strip().upper()))
+
+
+__all__ = ["OPTIONS_CLIENT_ID_PREFIXES", "is_option_row", "parse_occ_symbol"]

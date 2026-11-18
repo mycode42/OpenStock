@@ -19,7 +19,7 @@ scripts/setup.sh                           # poetry install and the user systemd
 The live systemd units read the OpenStock root `.env` (the `EnvironmentFile` in the rendered units), so the Algo keys belong there, not in a second file. `ALGO_TRADER_ROOT=./algo-trader` in that file points OpenStock at this directory. The variable names are in `algo-trader/.env.example`.
 
 - Equity uses `ALPACA_EQUITY_API_KEY`, `ALPACA_EQUITY_API_SECRET`, and `ALPACA_EQUITY_ACCOUNT_ID`.
-- The options sleeve uses the `ALPACA_OPTIONS_*` equivalents.
+- The options sleeve trades in the same account and uses the same credentials. `ALPACA_OPTIONS_*` is optional and, if set, must name that account.
 - Keep the Alpaca URLs on paper. They default to paper; any other endpoint is live trading and needs `ALPACA_ALLOW_LIVE=1`.
 
 Keep `.env` out of source control.

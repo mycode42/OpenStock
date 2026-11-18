@@ -38,6 +38,7 @@ def load_options_config(path: str | Path | None = None) -> dict:
         "risk": ("max_risk_per_trade_pct", "max_total_defined_risk_pct", "max_rolling_drawdown_pct", "max_delta_notional_pct", "max_vega_per_vol_point_pct", "max_gamma_1pct_loss_pct", "max_theta_loss_per_day_pct", "max_margin_pct"),
         "vrp": ("min_iv_minus_rv", "short_delta_min", "short_delta_max", "wing_delta_max"),
         "llm_driven": ("min_llm_confidence",),
+        "sleeve": ("account_share",),
         "directional_overlay": (
             "long_delta", "short_delta", "min_signal_confidence",
             "max_spread_pct", "max_risk_per_trade_pct", "profit_target_pct",
@@ -53,6 +54,8 @@ def load_options_config(path: str | Path | None = None) -> dict:
             value = config[section][field]
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
                 raise ValueError(f"{section}.{field} must be a finite non-negative number")
+    if not 0 < config["sleeve"]["account_share"] <= 1:
+        raise ValueError("sleeve.account_share must be in (0, 1]")
     if config["risk"]["max_risk_per_trade_pct"] <= 0 or config["risk"]["max_contracts_per_trade"] < 1:
         raise ValueError("risk budget and max_contracts_per_trade must be positive")
     risk_shocks = config["risk"]["stress_spot_shocks"]

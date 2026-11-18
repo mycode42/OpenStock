@@ -104,8 +104,8 @@ def run_loop(
     algo_account = algo.account()
     options_account_id = str(options_account.get("id") or options_account.get("account_number") or "")
     algo_account_id = str(algo_account.get("id") or algo_account.get("account_number") or "")
-    if not options_account_id or not algo_account_id or options_account_id == algo_account_id:
-        raise RuntimeError("options and Algo credentials must resolve to distinct, identified paper accounts")
+    if not options_account_id or not algo_account_id or options_account_id != algo_account_id:
+        raise RuntimeError("options and Equity credentials must resolve to the same identified paper account")
     digest = hashlib.sha256(client.account_id.encode("utf-8")).hexdigest()[:16]
     lock_dir = DATA_DIR / "options" / "locks"
     lock_dir.mkdir(parents=True, exist_ok=True)

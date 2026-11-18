@@ -96,12 +96,24 @@ def _capture_equity_snapshot(snapshot_kind: str, now: datetime, account: dict, b
         account_id = str(account.get("id") or account.get("account_number") or "")
         if not account_id:
             raise ValueError("Algo broker account omitted its ID")
-        positions = broker.positions()
+        # The equity snapshot is the whole shared account, so it counts options contracts too.
+        positions = broker.all_positions()
+        cash_proxy_value = sum(
+            float(position.get("market_value", 0) or 0)
+            for position in positions
+            if is_cash_proxy(position.get("symbol"))
+        )
+        cash += cash_proxy_value
+        invested = equity - cash
+        position_count = sum(
+            1 for position in positions
+            if not is_cash_proxy(position.get("symbol"))
+        )
         portfolio_data = {
             "equity": equity,
             "cash": cash,
-            "invested": equity - cash,
-            "position_count": len(positions),
+            "invested": invested,
+            "position_count": position_count,
             "account_name": "Algo",
             "account_id": account_id,
             "daily_pnl": equity - last_equity,

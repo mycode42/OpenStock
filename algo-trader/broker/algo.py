@@ -9,6 +9,8 @@ import requests
 
 from market.data import regular_feed
 from market.quotes import QuoteParseError, parse_quote
+from options.ownership import equity_stock_positions
+from options.symbols import is_option_row
 
 
 from broker.endpoints import ALGO_TRADING_BASE
@@ -112,23 +114,34 @@ class AlgoAlpaca:
             output[symbol] = parsed
         return output
 
-    def positions(self) -> list[dict]:
+    def all_positions(self) -> list[dict]:
+        """Every position in the shared account: Equity holdings and options contracts."""
         return self._get(f"{ALGO_TRADING_BASE}/positions")
 
+    def positions(self) -> list[dict]:
+        """Equity's stock view: option contracts are excluded, and shares the options sleeve owns are removed."""
+        rows = self.all_positions()
+        if not isinstance(rows, list):
+            return rows
+        return equity_stock_positions(rows, account_id=self.account_id)
+
     def orders(self, status: str = "open", *, nested: bool = False, symbols: str | None = None) -> list[dict]:
+        """Equity orders only; option orders belong to the options sleeve."""
         params = {"status": status, "limit": 500}
         if nested:
             params["nested"] = "true"
         if symbols:
             params["symbols"] = symbols
-        return self._get(f"{ALGO_TRADING_BASE}/orders", params=params)
+        rows = self._get(f"{ALGO_TRADING_BASE}/orders", params=params)
+        return [row for row in rows if not is_option_row(row)] if isinstance(rows, list) else rows
 
     def orders_after(self, after: str | None, *, status: str = "all", limit: int = 500) -> list[dict]:
         """Oldest-first page of orders submitted after a timestamp, for ledger sync."""
         params: dict = {"status": status, "limit": limit, "direction": "asc"}
         if after:
             params["after"] = after
-        return self._get(f"{ALGO_TRADING_BASE}/orders", params=params)
+        rows = self._get(f"{ALGO_TRADING_BASE}/orders", params=params)
+        return [row for row in rows if not is_option_row(row)] if isinstance(rows, list) else rows
 
     def order_by_client_id(self, client_order_id: str) -> dict | None:
         response = self.session.get(
