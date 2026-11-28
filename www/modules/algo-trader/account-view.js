@@ -18,7 +18,7 @@ export function renderAccountLoading({ mode, loading, error }) {
     return `<main class="algo-page"><header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> STRATEGY MONITOR</div><h1>Algo trader</h1>${renderAccountModeSwitch(mode)}</div></header><section class="card algo-connection-card"><div class="algo-loading-mark" aria-hidden="true"><span></span><span></span><span></span></div><strong>${loading ? `Connecting to ${isSmart ? 'Options' : 'Equity'} Account…` : `${isSmart ? 'Options' : 'Equity'} Account data unavailable`}</strong><p>${escapeHtml(error || 'Loading the paper-account snapshot and coordinator data.')}</p><button type="button" class="btn btn-secondary" data-action="retry">Retry connection</button></section></main>`;
 }
 
-export function renderAccountPage({ mode, snapshot, settings, range, activityPage, charts }) {
+export function renderAccountPage({ mode, snapshot, settings, range, activityPage, charts, historyLoading = false, historyError = '' }) {
     const isSmart = mode === 'smart';
     const account = snapshot.account || {};
     const demoMode = snapshot.demo_mode === true;
@@ -30,7 +30,12 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
     activityPage = Math.min(activityPage, activityPageCount - 1);
     const activityStart = activityPage * ACTIVITY_PAGE_SIZE;
     const visibleActivities = activities.slice(activityStart, activityStart + ACTIVITY_PAGE_SIZE);
-    const latestSnapshot = history[history.length - 1];
+    const latestSnapshot = performance.latest_snapshot || history[history.length - 1];
+    const historyContent = historyLoading
+        ? '<div class="algo-chart-empty" role="status">Loading equity history…</div>'
+        : historyError
+            ? '<div class="algo-chart-empty" role="status">' + escapeHtml(historyError) + ' <button type="button" class="btn btn-secondary" data-action="retry-history">Retry</button></div>'
+            : renderChart(history, range, charts);
     const pauseReasons = Array.isArray(account.entry_pause_reasons) ? account.entry_pause_reasons : [];
     const marketStatus = String(account.market_status || account.market_state || '').toUpperCase();
     const regimeLabel = String(account.regime || 'unknown').replaceAll('_', ' ').toUpperCase();
@@ -79,7 +84,7 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
             <article class="algo-kpi algo-kpi-featured"><div class="algo-kpi-label">ACCOUNT EQUITY</div><strong>${money(metrics.equity)}</strong><div class="algo-kpi-foot"><span>${isSmart ? 'Open positions' : 'Cash'} ${isSmart ? latestSnapshot?.position_count ?? '—' : money(latestSnapshot?.cash)}</span>${isSmart ? '' : `<span>Invested ${money(latestSnapshot?.invested)}</span>`}</div><div class="algo-kpi-spark"><svg viewBox="0 0 120 32" aria-hidden="true"><path d="${sparklinePath(history)}"/></svg></div></article>
             <article class="algo-kpi"><div class="algo-kpi-label">EQUITY CHANGE</div><strong class="${classForReturn(metrics.total_return_pct)}">${signedPercent(metrics.total_return_pct)}</strong><div class="algo-kpi-foot"><span class="${classForReturn(metrics.total_pnl)}">${signedMoney(metrics.total_pnl)}</span><span>since first snapshot</span></div></article>
             <article class="algo-kpi"><div class="algo-kpi-label">LATEST DAILY P&amp;L</div><strong class="${classForReturn(metrics.daily_pnl)}">${signedMoney(metrics.daily_pnl)}</strong><div class="algo-kpi-foot"><span class="${classForReturn(metrics.daily_pnl_pct)}">${signedPercent(metrics.daily_pnl_pct, 3)}</span><span>last account snapshot</span></div></article>
-            <article class="algo-kpi"><div class="algo-kpi-label">MAX DRAWDOWN</div><strong class="algo-kpi-negative">${metrics.max_drawdown_pct === null ? '—' : `${metrics.max_drawdown_pct.toFixed(2)}%`}</strong><div class="algo-kpi-foot"><span>snapshot series</span><span>${history.length} points</span></div></article>
+            <article class="algo-kpi"><div class="algo-kpi-label">MAX DRAWDOWN</div><strong class="algo-kpi-negative">${metrics.max_drawdown_pct === null ? '—' : `${metrics.max_drawdown_pct.toFixed(2)}%`}</strong><div class="algo-kpi-foot"><span>snapshot series</span><span>${historyLoading ? 'Loading history…' : history.length + ' points'}</span></div></article>
             <article class="algo-kpi"><div class="algo-kpi-label">OPEN POSITIONS</div><strong>${latestSnapshot?.position_count ?? '—'}</strong><div class="algo-kpi-foot"><span>Active strategies</span><span>${account.active_strategies?.length ?? 0}</span></div></article>
         </section>
 
@@ -87,7 +92,7 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
             <article class="card algo-panel algo-chart-panel" data-chart-readout>
                 <div class="algo-section-heading algo-chart-heading"><div><span class="algo-eyebrow">ACCOUNT PERFORMANCE</span><h2>Equity history</h2><p>Recorded paper-account equity · USD</p></div><div class="algo-chart-summary"><strong data-chart-value data-default-chart-value="${money(metrics.equity)}">${money(metrics.equity)}</strong><span data-chart-change data-default-chart-change="${signedPercent(metrics.total_return_pct)}" data-default-chart-change-class="${classForReturn(metrics.total_return_pct)}" class="${classForReturn(metrics.total_return_pct)}">${signedPercent(metrics.total_return_pct)}</span></div></div>
                 <div class="algo-range-controls" role="group" aria-label="Chart time range">${RANGES.map(value => `<button type="button" class="algo-range-btn ${range === value ? 'active' : ''}" data-range="${value}" aria-pressed="${range === value}">${value}</button>`).join('')}</div>
-                <div class="algo-chart-wrap">${renderChart(history, range, charts)}</div>
+                <div class="algo-chart-wrap">${historyContent}</div>
                 <div class="algo-chart-legend"><span><i></i> Account equity</span><span>Times: ${escapeHtml(localTimeZone())}</span></div>
             </article>
 

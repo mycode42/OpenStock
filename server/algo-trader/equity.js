@@ -357,7 +357,7 @@ function activityView(state, journal, research) {
     return activities.filter(item => item.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 24);
 }
 
-async function buildPayload(root) {
+async function buildPayload(root, { includeHistory = true } = {}) {
     const dataDir = path.join(root, 'data');
     const state = await readCoordinatorState(root);
     if (!state.strategy_portfolio || typeof state.strategy_portfolio !== 'object') throw new Error('Algo coordinator state is incomplete');
@@ -393,7 +393,11 @@ async function buildPayload(root) {
             active_strategies: Array.isArray(portfolio.active_strategies) ? portfolio.active_strategies : [],
             universe_count: Array.isArray(safeObject(portfolio.universe).tickers) ? portfolio.universe.tickers.length : 0,
         },
-        performance: { history, metrics: calculateMetrics(history) },
+        performance: {
+            history: includeHistory ? history : [],
+            latest_snapshot: history.at(-1) || null,
+            metrics: calculateMetrics(history),
+        },
         strategy_performance: attachEuroAmounts(strategyPerformance, fx),
         activity: activityView(state, journal, research),
         research,

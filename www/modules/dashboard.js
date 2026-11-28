@@ -116,6 +116,7 @@ export function createDashboard(context) {
     });
 function renderDashboard() {
     const container = document.getElementById('page-dashboard');
+    container.removeAttribute('aria-busy');
     // The Dashboard is the active monitoring view. Disabled stocks remain in
     // Configure, but are intentionally excluded from every dashboard metric
     // and card.

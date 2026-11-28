@@ -77,6 +77,27 @@ async function fixture(t) {
   return root;
 }
 
+
+async function writeSnapshotRows(root, rows) {
+  const db = new Database(path.join(root, 'data', 'algo_state.sqlite3'));
+  try {
+    db.exec([
+      "CREATE TABLE account_snapshots (",
+      "id INTEGER PRIMARY KEY AUTOINCREMENT, trading_mode TEXT NOT NULL, account_id TEXT NOT NULL,",
+      "snapshot_kind TEXT NOT NULL CHECK (snapshot_kind IN ('intraday', 'close')), market_day TEXT NOT NULL,",
+      "taken_at TEXT NOT NULL, equity REAL NOT NULL, payload_json TEXT NOT NULL,",
+      "UNIQUE (trading_mode, account_id, snapshot_kind, taken_at))"
+    ].join(' '));
+    const insert = db.prepare([
+      "INSERT INTO account_snapshots (trading_mode, account_id, snapshot_kind, market_day, taken_at, equity, payload_json)",
+      "VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ].join(' '));
+    for (const row of rows) {
+      insert.run('algo', row.account_id, row.snapshot_kind, row.date, row.timestamp, row.equity, JSON.stringify(row));
+    }
+  } finally { db.close(); }
+}
+
 async function writeCoordinatorState(root, marketState, portfolio) {
   const dataDir = path.join(root, 'data');
   await fs.mkdir(dataDir, { recursive: true });
@@ -122,11 +143,41 @@ test('the retired options account key returns the Smart payload', async t => {
     assert.deepEqual(res.body.account.active_strategies, ['smart_factor']);
     assert.equal(Object.hasOwn(res.body.account, 'account_id'), false);
   }
+  const compactSmart = response();
+  await handlers['GET /api/algo-trader']({ query: { account: 'smart', include_history: '0' } }, compactSmart);
+  assert.equal(compactSmart.statusCode, 200);
+  assert.equal(compactSmart.body.account_type, 'smart');
+  assert.deepEqual(compactSmart.body.performance.history, []);
   const unknown = response();
   await handlers['GET /api/algo-trader']({ query: { account: 'bogus' } }, unknown);
   assert.equal(unknown.statusCode, 400);
 });
 
+test('equity summary omits history on request and the history endpoint preserves it separately', async t => {
+  const root = await fixture(t);
+  await writeCoordinatorState(root, 'REGULAR', { account_id: 'test-account', universe: { tickers: [] } });
+  await writeSnapshotRows(root, [
+    { account_id: 'test-account', date: '2026-11-27', timestamp: '2026-11-27T15:00:00.000Z', snapshot_kind: 'intraday', equity: 100, cash: 40, invested: 60, position_count: 1, daily_pnl: 2, daily_pnl_pct: 2 },
+    { account_id: 'test-account', date: '2026-11-28', timestamp: '2026-11-28T15:00:00.000Z', snapshot_kind: 'intraday', equity: 105, cash: 30, invested: 75, position_count: 1, daily_pnl: 5, daily_pnl_pct: 5 },
+  ]);
+  const handlers = routeHandlers(root);
+  const compact = response();
+  await handlers['GET /api/algo-trader']({ query: { account: 'equity', include_history: '0' } }, compact);
+  assert.equal(compact.statusCode, 200);
+  assert.deepEqual(compact.body.performance.history, []);
+  assert.equal(compact.body.performance.latest_snapshot.equity, 105);
+  assert.equal(compact.body.performance.metrics.equity, 105);
+  const history = response();
+  await handlers['GET /api/algo-trader/performance-history']({ query: { account: 'equity' } }, history);
+  assert.equal(history.statusCode, 200);
+  assert.deepEqual(history.body.history.map(point => point.equity), [100, 105]);
+  const backwardsCompatible = response();
+  await handlers['GET /api/algo-trader']({ query: { account: 'equity' } }, backwardsCompatible);
+  assert.equal(backwardsCompatible.body.performance.history.length, 2);
+  const invalid = response();
+  await handlers['GET /api/algo-trader/performance-history']({ query: { account: 'bogus' } }, invalid);
+  assert.equal(invalid.statusCode, 400);
+});
 test('equity research payload includes the latest optimizer cycle and strategy discovery results', async t => {
   const root = await fixture(t);
   const dataDir = path.join(root, 'data');

@@ -2,6 +2,7 @@ const path = require('node:path');
 const paths = require('./lib/paths');
 require('dotenv').config({ path: paths.configFilePath(), quiet: true });
 const express = require('express');
+const compression = require('compression');
 const { createRateLimiter } = require('./server/rate-limit');
 const OpenStockDB = require('./database/db');
 const { initDatabase } = require('./database/init');
@@ -127,6 +128,8 @@ function createApp({
         }
         next();
     });
+    // Compress only Algo Trader responses; preserve the existing API cache policy.
+    app.use('/api/algo-trader', compression());
     app.use(express.static(path.join(__dirname, 'www')));
     app.locals.alpacaQuoteFeed = createAlpacaQuoteFeed({ app, now });
 

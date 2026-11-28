@@ -3,7 +3,7 @@ const { readCoordinatorState, readJson, safeObject } = require('../algo-trader/i
 const { attachEuroAmounts, equityStrategyPerformance, optionsStrategyPerformance } = require('../algo-trader/performance');
 const { loadOptionsSettings, loadSettings } = require('../algo-trader/settings');
 const { loadRules } = require('../algo-trader/settings-rules');
-const { buildPayload } = require('../algo-trader/equity');
+const { buildPayload, readSnapshotHistory } = require('../algo-trader/equity');
 const { UNIVERSE_HISTORY_RANGES, buildUniversePayload, fetchAlpacaUniverseHistory } = require('../algo-trader/universe');
 const { buildSmartPayload } = require('../algo-trader/smart');
 const { LabError, ResearchLab } = require('../algo-trader/research-lab');
@@ -57,13 +57,52 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
         }
     });
 
+    app.get('/api/algo-trader/performance-history', async (req, res) => {
+        const requested = req.query?.account || 'equity';
+        const account = requested === 'options' ? 'smart' : requested;
+        if (!['equity', 'smart'].includes(account)) return res.status(400).json({ error: 'Unsupported Algo Trader account' });
+        if (app.locals?.demoMode) {
+            const demoAccount = account === 'smart' ? 'options' : account;
+            const payload = app.locals.demoData.algoPayload(demoAccount, now());
+            return res.json({ history: payload.performance?.history || [] });
+        }
+        try {
+            let history;
+            if (account === 'smart') {
+                const payload = await buildSmartPayload(root);
+                history = payload.performance?.history || [];
+            } else {
+                const state = await readCoordinatorState(root);
+                const accountId = safeObject(state.strategy_portfolio).account_id;
+                history = await readSnapshotHistory(path.join(root, 'data'), accountId);
+            }
+            res.json({ history });
+        } catch (error) {
+            console.error('Algo Trader performance history unavailable: ' + error.message);
+            res.status(503).json({ error: 'Algo Trader performance history is unavailable' });
+        }
+    });
+
     app.get('/api/algo-trader', async (req, res) => {
         // "options" is the retired name of the Smart account; old links keep working and get the Smart payload.
         const requested = req.query?.account || 'equity';
         const account = requested === 'options' ? 'smart' : requested;
         if (!['equity', 'smart'].includes(account)) return res.status(400).json({ error: 'Unsupported Algo Trader account' });
-        if (app.locals?.demoMode) return res.json(app.locals.demoData.algoPayload(account === 'smart' ? 'options' : account, now()));
-        try { res.json(account === 'smart' ? await buildSmartPayload(root) : await buildPayload(root)); }
+        const includeHistory = req.query?.include_history !== '0';
+        if (app.locals?.demoMode) {
+            const payload = app.locals.demoData.algoPayload(account === 'smart' ? 'options' : account, now());
+            if (!includeHistory) {
+                const performance = safeObject(payload.performance);
+                payload.performance = { ...performance, history: [], latest_snapshot: performance.latest_snapshot || performance.history?.at(-1) || null };
+            }
+            return res.json(payload);
+        }
+        try {
+            const payload = account === 'smart'
+                ? await buildSmartPayload(root, { includeHistory })
+                : await buildPayload(root, { includeHistory });
+            res.json(payload);
+        }
         catch (error) {
             console.error(`Algo Trader dashboard unavailable: ${error.message}`);
             res.status(503).json({ error: 'Algo Trader data is unavailable' });

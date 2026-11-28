@@ -73,7 +73,7 @@ function researchHistory(decisions) {
     })).reverse();
 }
 
-async function buildSmartPayload(root) {
+async function buildSmartPayload(root, { includeHistory = true } = {}) {
     const dataDir = path.join(root, 'data');
     const state = await readSmartState(dataDir);
     const decisions = Array.isArray(state?.decisions) ? state.decisions.filter(item => item && item.date) : [];
@@ -104,7 +104,11 @@ async function buildSmartPayload(root) {
             active_strategies_label: 'Strategy running on this account',
             universe_count: SMART_SETTINGS.universe.length,
         },
-        performance: { history, metrics: calculateMetrics(history) },
+        performance: {
+            history: includeHistory ? history : [],
+            latest_snapshot: history.at(-1) || null,
+            metrics: calculateMetrics(history),
+        },
         strategy_performance: {
             status: latest ? 'ready' : 'empty',
             strategies: [{

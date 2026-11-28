@@ -1,9 +1,9 @@
 import { apiRequest } from './modules/api.js';
 import { createState, sortedStocks, indexStocks } from './modules/state.js';
 import { createCharts } from './modules/charts.js?demo-mode=1&alpaca-usd-only=1';
-import { createDashboard } from './modules/dashboard.js?title-cleanup=1&demo-mode=1&alpaca-usd-only=1&silent-abort=1';
+import { createDashboard } from './modules/dashboard.js?title-cleanup=1&skeleton=1&demo-mode=1&alpaca-usd-only=1&silent-abort=1';
 import { createJournal } from './modules/journal.js?trade-pagination=2&title-cleanup=1&alpaca-usd-only=1&equity-periods=1&demo-trade-history=1&daily-right-align=1&equity-geometry=1';
-import { createAlgoTrader } from './modules/algo-trader.js?v=3.5.3&research-control=9&research-lab=3&options-api-guard=1&strategy-scorecard=2&appearance=1&optimizer-table=1&chart-range=1&coordinator-regime=1&research-page=1&demo-mode=1&split-modules=1&momentum-demo=2&life-pl=1&loading-mark=1';
+import { createAlgoTrader } from './modules/algo-trader.js?v=3.5.3&progressive-history=2&research-control=9&research-lab=3&options-api-guard=1&strategy-scorecard=2&appearance=1&optimizer-table=1&chart-range=1&coordinator-regime=1&research-page=1&demo-mode=1&split-modules=1&momentum-demo=2&life-pl=1&loading-mark=1';
 import { createSettings } from './modules/settings.js';
 import { createConfig } from './modules/config.js?v=3.5.3&demo-real=3';
 import { createAlgoUniverse } from './modules/algo-universe.js?cards=1&demo-mode=1';
@@ -47,6 +47,13 @@ const config = createConfig({
     notify: configMessage,
 });
 settings.initialize();
+function renderDashboardLoading() {
+    const container = document.getElementById('page-dashboard');
+    container.setAttribute('aria-busy', 'true');
+    const skeletonCard = '<div class="dashboard-skeleton-card" aria-hidden="true"><i></i><b></b><span></span></div>';
+    container.innerHTML = '<header><h1>OpenStock</h1><p class="subtitle">Loading live prices and account data…</p></header><div class="summary dashboard-skeleton-summary" aria-hidden="true">' + Array.from({ length: 3 }, () => '<div class="summary-card dashboard-skeleton-summary-card"><i></i><b></b></div>').join('') + '</div><div class="last-update" role="status">Preparing your watchlist…</div><div class="stock-grid dashboard-skeleton-grid" aria-hidden="true">' + Array.from({ length: 3 }, () => skeletonCard).join('') + '</div>';
+}
+
 function nav(hash) { const page=pageFromHash(hash); const target=page==='dashboard'?'':`#/${page}`; if(window.location.hash!==target){window.location.hash=target;return;} loadPage(page); }
 async function loadPage(page, journalPage=state.journalPage) {
     const loadId=++pageLoadId;
@@ -57,7 +64,10 @@ async function loadPage(page, journalPage=state.journalPage) {
     if(page!=='config')config.stopLivePolling();
     showPage(page);
     // A refresh keeps the current content until new data arrives, so saves and rearms do not blank the screen.
-    if(renderedPage!==page)document.getElementById(`page-${page}`).innerHTML='<div class="loading">Loading...</div>';
+    if(renderedPage!==page) {
+        if(page==='dashboard') renderDashboardLoading();
+        else document.getElementById('page-' + page).innerHTML='<div class="loading">Loading...</div>';
+    }
     renderedPage=page;
     if(page==='settings'){
         settings.render();
@@ -66,7 +76,7 @@ async function loadPage(page, journalPage=state.journalPage) {
     if(page==='dashboard'){
         const data=await af('/dashboard');
         if(loadId!==pageLoadId||pageFromHash()!==page)return;
-        if(!data){document.getElementById('page-dashboard').innerHTML='<header><h1>OpenStock</h1></header><div class="alert-box error">Dashboard market data is unavailable.</div>';return;}
+        if(!data){const container=document.getElementById('page-dashboard');container.removeAttribute('aria-busy');container.innerHTML='<header><h1>OpenStock</h1></header><div class="alert-box error">Dashboard market data is unavailable.</div>';return;}
         if(data&&stockRevision===startRevision)replaceStocks(data.stocks);
         dashboard.renderDashboard();
         return;

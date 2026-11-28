@@ -1,5 +1,5 @@
 import { apiRequest } from './api.js';
-import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&config-removed=3&life-pl=1&loading-mark=1';
+import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1';
 import { renderResearchPage } from './algo-trader/research-view.js?v=3.5.3&research-control=2&loading-mark=1';
 import { mountResearchLab } from './algo-trader/research-lab.js?v=3.5.3&equity-runs=30';
 import { mountDataStatus } from './algo-trader/data-status.js?v=3.5.3&demo-samples=3';
@@ -15,6 +15,11 @@ export function createAlgoTrader({ request, charts }) {
     const errors = { equity: '', smart: '' };
     const loadingAccounts = new Set();
     const requestInFlight = new Set();
+    const historyInFlight = new Set();
+    const historyLoaded = new Set();
+    const historyLoadedThrough = {};
+    const historyAttempted = new Set();
+    const historyErrors = {};
     const urlAccount = accountKey(new URLSearchParams(window.location.search).get('account'));
     let accountMode = ['equity', 'smart', 'momentum'].includes(urlAccount) ? urlAccount : 'equity';
     // The momentum paper book has its own read-only view: its payload and loading state.
@@ -48,6 +53,8 @@ export function createAlgoTrader({ request, charts }) {
             range,
             activityPage,
             charts,
+            historyLoading: ['equity', 'smart'].includes(accountMode) && !historyLoaded.has(accountMode) && !historyErrors[accountMode],
+            historyError: historyLoaded.has(accountMode) ? '' : historyErrors[accountMode],
         });
         activityPage = page.activityPage;
         host.innerHTML = page.html;
@@ -88,7 +95,7 @@ export function createAlgoTrader({ request, charts }) {
         window.scrollTo(0, scroll);
     }
 
-    async function loadAccount(mode, { silent = false } = {}) {
+    async function loadAccount(mode, { silent = false, loadHistory = false } = {}) {
         if (document.hidden) return;
         if (requestInFlight.has(mode)) return;
         requestInFlight.add(mode);
@@ -96,7 +103,8 @@ export function createAlgoTrader({ request, charts }) {
         if (loadingAccounts.has(mode) && mode === accountMode) render();
         if (loadingAccounts.has(mode) && mode === researchMode) renderResearch();
         // A stalled response must not hold the in-flight guard forever: the timeout ends the request and clears the loading state.
-        const data = await request(`/algo-trader?account=${mode}`, { signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) }, () => {});
+        const requestPath = ['equity', 'smart'].includes(mode) ? `/algo-trader?account=${mode}&include_history=0` : `/algo-trader?account=${mode}`;
+        let data = await request(requestPath, { signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) }, () => {});
         requestInFlight.delete(mode);
         loadingAccounts.delete(mode);
         if (!data) {
@@ -104,6 +112,10 @@ export function createAlgoTrader({ request, charts }) {
             if (mode === accountMode) render();
             if (mode === researchMode) renderResearch();
             return;
+        }
+        const existingHistory = snapshots[mode]?.performance?.history;
+        if (['equity', 'smart'].includes(mode) && !data.performance?.history?.length && Array.isArray(existingHistory) && existingHistory.length) {
+            data = { ...data, performance: { ...data.performance, history: existingHistory } };
         }
         if (mode === 'smart' && !['smart', 'options'].includes(data.account_type)) {
             snapshots.options = null;
@@ -121,6 +133,36 @@ export function createAlgoTrader({ request, charts }) {
         const researchChanged = !previous || previous.demo_mode !== data.demo_mode
             || JSON.stringify(previous.research) !== JSON.stringify(data.research) || previousError !== '';
         if (mode === researchMode && researchChanged) renderResearch();
+        if (loadHistory && ['equity', 'smart'].includes(mode)) {
+            const latestAt = data.performance?.latest_snapshot?.timestamp || '';
+            const refresh = historyLoaded.has(mode) && latestAt > (historyLoadedThrough[mode] || '');
+            const initial = !historyLoaded.has(mode) && !historyAttempted.has(mode);
+            if (refresh || initial) window.requestAnimationFrame(() => { void loadPerformanceHistory(mode, { refresh }); });
+        }
+    }
+
+    async function loadPerformanceHistory(mode, { refresh = false } = {}) {
+        if (!['equity', 'smart'].includes(mode) || (historyLoaded.has(mode) && !refresh) || historyInFlight.has(mode)) return;
+        historyInFlight.add(mode);
+        historyAttempted.add(mode);
+        historyErrors[mode] = '';
+        if (mode === accountMode) render();
+        let payload = null;
+        try {
+            payload = await request('/algo-trader/performance-history?account=' + encodeURIComponent(mode), { signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) }, () => {});
+        } catch { /* The summary remains usable if chart history is temporarily unavailable. */ }
+        historyInFlight.delete(mode);
+        if (!Array.isArray(payload?.history)) {
+            if (!historyLoaded.has(mode)) historyErrors[mode] = 'Equity history could not be loaded. The account summary is still available.';
+        } else {
+            historyLoaded.add(mode);
+            const snapshot = snapshots[mode];
+            const latestAt = snapshot?.performance?.latest_snapshot?.timestamp || '';
+            historyLoadedThrough[mode] = payload.history.at(-1)?.timestamp || latestAt;
+            historyErrors[mode] = '';
+            if (snapshot) snapshots[mode] = { ...snapshot, performance: { ...snapshot.performance, history: payload.history } };
+        }
+        if (mode === accountMode) render();
     }
 
     async function loadMomentum() {
@@ -135,7 +177,7 @@ export function createAlgoTrader({ request, charts }) {
 
     function load({ silent = false } = {}) {
         if (accountMode === 'momentum') return loadMomentum();
-        return loadAccount(accountMode, { silent });
+        return loadAccount(accountMode, { silent, loadHistory: ['equity', 'smart'].includes(accountMode) });
     }
 
     async function loadResearch({ silent = false } = {}) {
@@ -181,6 +223,10 @@ export function createAlgoTrader({ request, charts }) {
                 activityPage = requestedPage;
                 render();
             }
+        } else if (button.dataset.action === 'retry-history') {
+            historyAttempted.delete(accountMode);
+            historyErrors[accountMode] = '';
+            void loadPerformanceHistory(accountMode);
         } else if (button.dataset.action === 'retry') {
             errors[accountMode] = '';
             load();

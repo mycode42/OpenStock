@@ -97,6 +97,10 @@ test('a state file with decisions and an order fills activity, research history,
   assert.equal(payload.research.history[0].date, '2026-11-17');
   assert.equal(payload.research.history[0].status, 'submitted');
   assert.equal(payload.research.history.length, 2);
+  const compact = await buildSmartPayload(root, { includeHistory: false });
+  assert.deepEqual(compact.performance.history, []);
+  assert.equal(compact.performance.latest_snapshot.equity, 100000);
+  assert.equal(compact.performance.metrics.equity, 100000);
 });
 
 test('the Smart settings mirror the values in algo-trader/smart/config.py', async () => {
