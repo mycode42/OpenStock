@@ -16,6 +16,7 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 - Removed the SPCX-only strategy label from Smart Research.
 - Removed the Smart Research and Smart Account shortcut buttons; account-switch tabs remain available.
 - Removed the Smart mode toggle from the Research headers.
+- Journal now shows a dashboard-style loading skeleton and reuses loaded data while refreshing on return visits.
 
 ## 3.5.3 - 2026-11-15
 

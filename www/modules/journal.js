@@ -25,6 +25,21 @@ export function createJournal(context) {
     const attachInteractiveLineCharts = charts.attachInteractiveLineCharts;
     const interactiveChartSvg = charts.interactiveChartSvg;
 
+    function renderLoading() {
+        const container = document.getElementById('page-journal');
+        if (!container) return;
+        container.setAttribute('aria-busy', 'true');
+        const line = (className = '') => `<i class="journal-skeleton-line ${className}"></i>`;
+        const kpis = Array.from({ length: 4 }, (_, index) => `<div class="journal-kpi journal-skeleton-kpi" aria-hidden="true">${line('journal-skeleton-label')}${line('journal-skeleton-value')}${line(`journal-skeleton-visual journal-skeleton-visual-${index}`)}</div>`).join('');
+        const metrics = Array.from({ length: 6 }, () => `<div class="journal-kpi journal-skeleton-metric" aria-hidden="true">${line('journal-skeleton-label')}${line('journal-skeleton-value')}</div>`).join('');
+        const rows = Array.from({ length: 5 }, () => `<div class="journal-skeleton-row" aria-hidden="true">${Array.from({ length: 5 }, () => line('')).join('')}</div>`).join('');
+        container.innerHTML = `<header><h1>Trading Journal</h1><p class="subtitle" role="status">Loading account activity and performance…</p></header>
+            <div class="journal-kpi-grid journal-kpi-featured-grid journal-loading-kpis" aria-hidden="true">${kpis}</div>
+            <div class="journal-kpi-grid journal-kpi-secondary-grid journal-loading-metrics" aria-hidden="true">${metrics}</div>
+            <div class="card journal-loading-chart" aria-hidden="true"><div class="section-title">Equity Curve</div><div class="journal-skeleton-chart">${Array.from({ length: 4 }, () => '<i></i>').join('')}</div></div>
+            <div class="card journal-loading-trades" aria-hidden="true"><div class="section-title">Trades</div><div class="journal-skeleton-table">${rows}</div></div>`;
+    }
+
 function journalMoney(value) {
     return value === null || value === undefined || !Number.isFinite(Number(value)) ? 'N/A' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value));
 }
@@ -361,6 +376,7 @@ function collapseJournalCardByTitle(container, title, label, description) {
 
 function renderJournal() {
     const container = document.getElementById('page-journal');
+    container.removeAttribute('aria-busy');
     const analytics = tradingAnalytics();
     const capital = analytics?.capital || {};
     const realized = analytics?.realized || {};
@@ -425,5 +441,5 @@ function renderJournal() {
         }
         renderJournal();
     }
-    return { renderJournal, renderAlpacaJournal, renderTradePagination };
+    return { hasCachedData: () => journalData !== null, renderLoading, renderJournal, renderAlpacaJournal, renderTradePagination };
 }

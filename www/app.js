@@ -2,7 +2,7 @@ import { apiRequest } from './modules/api.js';
 import { createState, sortedStocks, indexStocks } from './modules/state.js';
 import { createCharts } from './modules/charts.js?demo-mode=1&alpaca-usd-only=1';
 import { createDashboard } from './modules/dashboard.js?title-cleanup=1&skeleton=1&demo-mode=1&alpaca-usd-only=1&silent-abort=1';
-import { createJournal } from './modules/journal.js?trade-pagination=2&title-cleanup=1&alpaca-usd-only=1&equity-periods=1&demo-trade-history=1&daily-right-align=1&equity-geometry=1';
+import { createJournal } from './modules/journal.js?trade-pagination=2&title-cleanup=1&alpaca-usd-only=1&equity-periods=1&demo-trade-history=1&daily-right-align=1&equity-geometry=1&journal-loading=1';
 import { createAlgoTrader } from './modules/algo-trader.js?v=3.5.3&progressive-history=2&research-control=9&research-lab=3&options-api-guard=1&strategy-scorecard=2&appearance=1&optimizer-table=1&chart-range=1&coordinator-regime=1&research-page=1&demo-mode=1&split-modules=1&momentum-demo=2&life-pl=1&loading-mark=1&smart-pullback=1&smart-research=4';
 import { createSettings } from './modules/settings.js';
 import { createConfig } from './modules/config.js?v=3.5.3&demo-real=3';
@@ -66,6 +66,7 @@ async function loadPage(page, journalPage=state.journalPage) {
     // A refresh keeps the current content until new data arrives, so saves and rearms do not blank the screen.
     if(renderedPage!==page) {
         if(page==='dashboard') renderDashboardLoading();
+        else if(page==='journal') { if(journal.hasCachedData()) journal.renderJournal(); else journal.renderLoading(); }
         else document.getElementById('page-' + page).innerHTML='<div class="loading">Loading...</div>';
     }
     renderedPage=page;
@@ -94,7 +95,7 @@ async function loadPage(page, journalPage=state.journalPage) {
         const data=await af('/alpaca/journal');
         if(loadId!==pageLoadId||pageFromHash()!==page)return;
         if(data)journal.renderAlpacaJournal(data);
-        else document.getElementById('page-journal').innerHTML='<header><h1>Trading Journal</h1><p class="subtitle">Alpaca · USD</p></header><div class="alert-box error">Alpaca account activity is unavailable.</div>';
+        else {const container=document.getElementById('page-journal');container.removeAttribute('aria-busy');container.innerHTML='<header><h1>Trading Journal</h1><p class="subtitle">Alpaca · USD</p></header><div class="alert-box error">Alpaca account activity is unavailable.</div>';}
         return;
     }
     if(page==='algo-trader'){
