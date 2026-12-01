@@ -1,6 +1,5 @@
 import { escapeHtml } from '../escape.js';
 import { dateTime, classForReturn } from './format.js';
-import { renderAccountSwitch } from './account-view.js';
 
 function usd(value, digits = 0) {
     if (!Number.isFinite(Number(value))) return '—';
@@ -64,9 +63,8 @@ function renderDecisionHistory(history = []) {
 }
 
 export function renderSmartResearchPage({ snapshot, loading, error }) {
-    const researchSwitch = renderAccountSwitch({ active: 'smart', ariaLabel: 'Research view', attribute: 'data-research-mode', options: [['equity', 'Equity'], ['smart', 'Smart']] });
     if (!snapshot) {
-        return `<main class="algo-page algo-research-page smart-research-page"><header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> RESEARCH ARCHIVE</div><h1>Research</h1>${researchSwitch}<p>Smart pullback research and paper execution history.</p></div></header>
+        return `<main class="algo-page algo-research-page smart-research-page"><header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> RESEARCH ARCHIVE</div><h1>Research</h1><p>Smart pullback research and paper execution history.</p></div></header>
             <section class="card algo-connection-card"><div class="algo-loading-mark" aria-hidden="true"><span></span><span></span><span></span></div><strong>${loading ? 'Loading Smart research…' : 'Smart research unavailable'}</strong><p>${escapeHtml(error || 'Loading the candidate and its research record.')}</p><button type="button" class="btn btn-secondary" data-smart-research-retry>Retry</button></section></main>`;
     }
     const settings = snapshot.settings || {};
@@ -74,7 +72,7 @@ export function renderSmartResearchPage({ snapshot, loading, error }) {
     const history = snapshot.research?.history || [];
     const accountMode = snapshot.demo_mode ? 'DEMO' : String(snapshot.account?.mode || 'paper').toUpperCase();
     return `<main class="algo-page algo-research-page smart-research-page">
-        <header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> RESEARCH ARCHIVE</div><h1>Research</h1>${researchSwitch}</div><div class="algo-header-status"><span class="algo-demo-tag"><i></i> ${escapeHtml(accountMode)} ACCOUNT</span></div></header>
+        <header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> RESEARCH ARCHIVE</div><h1>Research</h1></div><div class="algo-header-status"><span class="algo-demo-tag"><i></i> ${escapeHtml(accountMode)} ACCOUNT</span></div></header>
         ${snapshot.demo_mode ? '<section class="algo-demo-notice"><span class="algo-notice-mark">i</span><p>Example data only. Demo mode never contacts the broker or submits orders.</p></section>' : ''}
         <section class="card algo-panel"><div class="algo-section-heading"><div><span class="algo-eyebrow">ACTIVE CANDIDATE</span><h2>Rules used by Smart Mode</h2><p>Entry signals and profit exits are checked each minute from 04:00 to 20:00 ET; entry decisions use completed 5-minute bars.</p></div></div>${renderRules(settings)}</section>
         <section class="card algo-panel"><div class="algo-section-heading"><div><span class="algo-eyebrow">HISTORICAL REPLAY</span><h2>Candidate results</h2><p>Position-level replay of the no-throttle sizing choice.</p></div></div>${renderReplay(replay)}</section>

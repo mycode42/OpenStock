@@ -1,7 +1,7 @@
 import { apiRequest } from './api.js';
 import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1';
-import { renderResearchPage } from './algo-trader/research-view.js?v=3.5.3&research-control=2&loading-mark=1&combined-equity-options=1';
-import { renderSmartResearchPage } from './algo-trader/smart-research-view.js?candidate=3';
+import { renderResearchPage } from './algo-trader/research-view.js?v=3.5.3&research-control=3&loading-mark=1&combined-equity-options=1';
+import { renderSmartResearchPage } from './algo-trader/smart-research-view.js?candidate=4';
 import { mountResearchLab } from './algo-trader/research-lab.js?v=3.5.3&equity-runs=30';
 import { mountDataStatus } from './algo-trader/data-status.js?v=3.5.3&demo-samples=3';
 import { renderMomentumPage } from './algo-trader/momentum-view.js?v=3.5.3&momentum=4&life-pl=1&loading-mark=1';

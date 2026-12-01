@@ -1,6 +1,5 @@
 import { escapeHtml } from '../escape.js';
 import { signedPercent, signedScore, dateTime, timeOnly, classForReturn, statusClass } from './format.js';
-import { renderAccountSwitch } from './account-view.js';
 
 function renderRunDetail(run) {
     if (!run) return '<div class="algo-empty">No simulation reports are available yet.</div>';
@@ -109,9 +108,8 @@ export function renderResearchPage({ snapshot, optionsArchive, filters = {}, sel
     const equityRuns = snapshot?.research?.history || [];
     const optionRuns = optionsArchive?.history || [];
     const demoMode = snapshot?.demo_mode === true || optionsArchive?.demo_mode === true;
-    const switchHtml = renderAccountSwitch({ active: 'equity', ariaLabel: 'Research view', attribute: 'data-research-mode', options: [['equity', 'Equity'], ['smart', 'Smart']] });
     const html = `<main class="algo-page algo-research-page">
-        <header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> RESEARCH ARCHIVE</div><h1>Research</h1>${switchHtml}</div><div class="algo-header-status"><span class="algo-demo-tag"><i></i> ${demoMode ? 'DEMO RESEARCH' : 'EQUITY + OPTIONS RESEARCH'}</span></div></header>
+        <header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> RESEARCH ARCHIVE</div><h1>Research</h1></div><div class="algo-header-status"><span class="algo-demo-tag"><i></i> ${demoMode ? 'DEMO RESEARCH' : 'EQUITY + OPTIONS RESEARCH'}</span></div></header>
         <section id="research-data-status" class="card data-status-panel"></section>
         <div id="research-lab-slot"></div>
         ${renderHistorySection({ group: 'equity', title: 'Equity simulation history', description: demoMode ? 'Example strategy research reports for preview only.' : 'Daily saved equity simulation reports from the Algo Trader archive.', runs: equityRuns, filter: filters.equity, selectedDate: selectedDates.equity, page: pages.equity, loading, error })}
