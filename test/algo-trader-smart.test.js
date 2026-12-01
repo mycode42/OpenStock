@@ -48,13 +48,15 @@ test('with no state and no snapshots the Smart payload is empty but valid', asyn
   assert.equal(payload.account_type, 'smart');
   assert.equal(payload.account.mode, 'paper');
   assert.equal(payload.account.entries_paused, true);
-  assert.ok(payload.account.entry_pause_reasons.includes('No Smart account is configured'));
-  assert.ok(payload.account.entry_pause_reasons.includes('No Smart decision has been recorded yet'));
-  assert.deepEqual(payload.account.active_strategies, ['smart_factor']);
-  assert.equal(payload.account.universe_count, 1);
+  assert.ok(payload.account.entry_pause_reasons.includes('No Smart paper account is configured'));
+  assert.ok(payload.account.entry_pause_reasons.includes('Waiting for the first completed Smart 5-minute scan'));
+  assert.deepEqual(payload.account.active_strategies, ['smart_pullback_candidate_v2']);
+  assert.equal(payload.account.universe_count, 2);
   assert.deepEqual(payload.performance.history, []);
   assert.deepEqual(payload.activity, []);
   assert.deepEqual(payload.research.history, []);
+  assert.equal(payload.strategy_research.strategy_id, 'smart_pullback_candidate_v2');
+  assert.equal(payload.strategy_research.no_post_win_size_throttle, true);
   assert.equal(payload.strategy_performance.status, 'empty');
   assert.deepEqual(payload.settings_readonly_fields, Object.keys(SMART_SETTINGS));
   assert.equal(payload.settings.read_only, true);
@@ -66,6 +68,8 @@ test('a state file with decisions and an order fills activity, research history,
   await fs.mkdir(path.join(root, 'data', 'smart'), { recursive: true });
   await fs.writeFile(path.join(root, 'data', 'smart', 'state.json'), JSON.stringify({
     state: 'long',
+    market_open: true,
+    last_run_at: '2026-11-17',
     as_of: '2026-11-17',
     composite: 0.66,
     decisions: [
@@ -89,7 +93,7 @@ test('a state file with decisions and an order fills activity, research history,
   assert.equal(payload.performance.metrics.equity, 100000);
   assert.equal(payload.performance.history.length, 1);
   assert.equal(payload.strategy_performance.status, 'ready');
-  assert.equal(payload.strategy_performance.strategies[0].strategy, 'smart_factor');
+  assert.equal(payload.strategy_performance.strategies[0].strategy, 'smart_pullback_candidate_v2');
   assert.equal(payload.activity[0].kind, 'order');
   assert.equal(payload.activity[0].status, 'submitted');
   assert.match(payload.activity[0].detail, /limit 101\.25/);
@@ -103,20 +107,23 @@ test('a state file with decisions and an order fills activity, research history,
   assert.equal(compact.performance.metrics.equity, 100000);
 });
 
-test('the Smart settings mirror the values in algo-trader/smart/config.py', async () => {
-  const source = await fs.readFile(path.join(REPO, 'algo-trader', 'smart', 'config.py'), 'utf8');
+test('the Smart settings mirror the candidate and paper runner thresholds', async () => {
+  const source = await fs.readFile(path.join(REPO, 'algo-trader', 'smart', 'pullback_candidate.py'), 'utf8');
+  const config = await fs.readFile(path.join(REPO, 'algo-trader', 'smart', 'config.py'), 'utf8');
   const scalar = name => {
     const match = source.match(new RegExp(`^${name}\\s*=\\s*([0-9_.]+)`, 'm'));
     assert.ok(match, `${name} missing from smart/config.py`);
     return Number(match[1].replace(/_/g, ''));
   };
-  assert.equal(SMART_SETTINGS.enter_score, scalar('ENTER_SCORE'));
-  assert.equal(SMART_SETTINGS.exit_score, scalar('EXIT_SCORE'));
-  assert.equal(SMART_SETTINGS.target_weight, scalar('TARGET_WEIGHT'));
-  assert.equal(SMART_SETTINGS.order_band_bps, scalar('ORDER_BAND_BPS'));
+  assert.equal(SMART_SETTINGS.strategy, 'smart_pullback_candidate_v2');
+  assert.equal(SMART_SETTINGS.entry_drawdown_max_pct, scalar('ENTRY_DRAWDOWN_MAX') * 100);
+  assert.equal(SMART_SETTINGS.minimum_cycle_deployment_pct, scalar('MIN_CYCLE_DEPLOYMENT') * 100);
+  assert.equal(SMART_SETTINGS.maximum_cycle_deployment_pct, scalar('MAX_CYCLE_DEPLOYMENT') * 100);
+  assert.equal(SMART_SETTINGS.add_drop_from_last_buy_pct, scalar('MIN_ADD_DROP_FROM_LAST_BUY') * 100);
+  assert.equal(SMART_SETTINGS.sideways_trim_fraction_pct, scalar('SIDEWAYS_SELL_FRACTION') * 100);
   assert.equal(SMART_SETTINGS.max_order_notional_usd, scalar('MAX_ORDER_NOTIONAL_USD'));
-  assert.equal(SMART_SETTINGS.percentile_window, scalar('PERCENTILE_WINDOW'));
-  assert.equal(SMART_SETTINGS.min_percentile_observations, scalar('MIN_PERCENTILE_OBSERVATIONS'));
-  assert.equal(SMART_SETTINGS.min_factors_available, scalar('MIN_FACTORS_AVAILABLE'));
-  assert.match(source, /UNIVERSE = \("SPCX",\)/);
+  assert.equal(SMART_SETTINGS.adverse_limit_allowance_bps, scalar('EXECUTION_SLIPPAGE_BPS'));
+  assert.equal(SMART_SETTINGS.max_quote_spread_pct, scalar('MAX_QUOTE_SPREAD_PCT'));
+  assert.equal(SMART_SETTINGS.post_win_size_throttle, false);
+  assert.match(config, /UNIVERSE = \("SPCX", "ANT"\)/);
 });

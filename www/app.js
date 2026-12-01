@@ -3,7 +3,7 @@ import { createState, sortedStocks, indexStocks } from './modules/state.js';
 import { createCharts } from './modules/charts.js?demo-mode=1&alpaca-usd-only=1';
 import { createDashboard } from './modules/dashboard.js?title-cleanup=1&skeleton=1&demo-mode=1&alpaca-usd-only=1&silent-abort=1';
 import { createJournal } from './modules/journal.js?trade-pagination=2&title-cleanup=1&alpaca-usd-only=1&equity-periods=1&demo-trade-history=1&daily-right-align=1&equity-geometry=1';
-import { createAlgoTrader } from './modules/algo-trader.js?v=3.5.3&progressive-history=2&research-control=9&research-lab=3&options-api-guard=1&strategy-scorecard=2&appearance=1&optimizer-table=1&chart-range=1&coordinator-regime=1&research-page=1&demo-mode=1&split-modules=1&momentum-demo=2&life-pl=1&loading-mark=1';
+import { createAlgoTrader } from './modules/algo-trader.js?v=3.5.3&progressive-history=2&research-control=9&research-lab=3&options-api-guard=1&strategy-scorecard=2&appearance=1&optimizer-table=1&chart-range=1&coordinator-regime=1&research-page=1&demo-mode=1&split-modules=1&momentum-demo=2&life-pl=1&loading-mark=1&smart-pullback=1&smart-research=2';
 import { createSettings } from './modules/settings.js';
 import { createConfig } from './modules/config.js?v=3.5.3&demo-real=3';
 import { createAlgoUniverse } from './modules/algo-universe.js?cards=1&demo-mode=1';
@@ -21,7 +21,7 @@ function beginStockMutation(id) { const token=(stockMutationTokens.get(id)||0)+1
 function isCurrentStockMutation(id, token) { return stockMutationTokens.get(id) === token; }
 // Toasts live in a fixed layer, so popping in and out never moves the page.
 function showA(message, type='i') { const layer=document.getElementById('toast-layer'); if(!layer)return; const alert=document.createElement('div'); alert.className=`alert-box toast ${type}`; alert.textContent=message; layer.appendChild(alert); setTimeout(()=>alert.remove(),5000); }
-function pageFromHash(hash=window.location.hash) { const page=hash.replace('#/','').split('?')[0]||'dashboard'; return ['dashboard','algo-universe','journal','config','algo-trader','algo-research','settings'].includes(page)?page:'dashboard'; }
+function pageFromHash(hash=window.location.hash) { const requested=hash.replace('#/','').split('?')[0]||'dashboard'; const page=requested==='smart-research'?'algo-research':requested; return ['dashboard','algo-universe','journal','config','algo-trader','algo-research','settings'].includes(page)?page:'dashboard'; }
 function showPage(page) { document.querySelectorAll('nav a').forEach(link=>link.classList.toggle('active',link.dataset.page===page)); ['dashboard','algo-universe','journal','config','algo-trader','algo-research','settings'].forEach(name=>document.getElementById(`page-${name}`).classList.toggle('hidden',name!==page)); }
 function dt(id) { document.getElementById(id)?.classList.toggle('open'); }
 async function af(path, options={}, onError) { return apiRequest(path, options, (message, details)=>onError ? onError(message, details) : showA(message,'error')); }
@@ -98,6 +98,8 @@ async function loadPage(page, journalPage=state.journalPage) {
         return;
     }
     if(page==='algo-trader'){
+        const routeAccount = new URLSearchParams(window.location.hash.split('?')[1] || '').get('account');
+        if (routeAccount) algoTrader.setAccountModeFromRoute(routeAccount);
         await algoTrader.load();
         if(loadId!==pageLoadId||pageFromHash()!==page)return;
         algoTrader.render();
@@ -105,6 +107,9 @@ async function loadPage(page, journalPage=state.journalPage) {
         return;
     }
     if(page==='algo-research'){
+        const requestedPage = window.location.hash.replace('#/','').split('?')[0];
+        const routeMode = new URLSearchParams(window.location.hash.split('?')[1] || '').get('account') || (requestedPage === 'smart-research' ? 'smart' : null);
+        if (routeMode) algoTrader.setResearchModeFromRoute(routeMode);
         await algoTrader.loadResearch();
         if(loadId!==pageLoadId||pageFromHash()!==page)return;
         algoTrader.renderResearch();

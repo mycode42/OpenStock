@@ -49,6 +49,11 @@ function optionsStrategyId(value) {
     return OPTIONS_STRATEGY_ALIASES[strategy] || strategy;
 }
 
+function isOptionsStrategy(row, isOptionsAccount = false) {
+    return isOptionsAccount || row?.is_options === true || row?.asset_class === 'options'
+        || String(row?.strategy || '').startsWith('options_');
+}
+
 function strategyDisplayName(value, isOptions = false) {
     const strategy = String(value || 'Unknown strategy');
     if (isOptions && OPTIONS_STRATEGY_LABELS[strategy]) return OPTIONS_STRATEGY_LABELS[strategy];
@@ -59,15 +64,17 @@ function strategyDisplayName(value, isOptions = false) {
     return displayStrategy.split('_').map(part => part ? part[0].toUpperCase() + part.slice(1) : '').join(' ');
 }
 
-export function renderStrategyPerformance(performance, isOptions, settings = {}, demoMode = false) {
+export function renderStrategyPerformance(performance, isOptions, settings = {}, demoMode = false, { smart = false } = {}) {
     const scorecard = performance || {};
     const sourceStrategies = Array.isArray(scorecard.strategies) ? scorecard.strategies : [];
     const byName = new Map();
-    const ensureStrategy = rawName => {
-        const strategy = isOptions ? optionsStrategyId(rawName) : equityStrategyId(rawName);
+    const ensureStrategy = (rawName, optionsStrategy = false) => {
+        const rowIsOptions = isOptions || optionsStrategy || String(rawName || '').startsWith('options_');
+        const strategy = rowIsOptions ? optionsStrategyId(rawName) : equityStrategyId(rawName);
         if (!strategy) return null;
         if (!byName.has(strategy)) byName.set(strategy, {
             strategy,
+            is_options: rowIsOptions,
             latest_activity: null,
             latest_pnl_eur: null,
             latest_pnl_pct: null,
@@ -85,9 +92,9 @@ export function renderStrategyPerformance(performance, isOptions, settings = {},
         for (const strategy of scorecard.known_strategies) ensureStrategy(strategy);
     }
     for (const strategy of sourceStrategies) {
-        const row = ensureStrategy(strategy.strategy);
+        const row = ensureStrategy(strategy.strategy, isOptionsStrategy(strategy, isOptions));
         if (!row) continue;
-        byName.set(row.strategy, { ...row, ...strategy, strategy: row.strategy });
+        byName.set(row.strategy, { ...row, ...strategy, strategy: row.strategy, is_options: row.is_options || isOptionsStrategy(strategy, isOptions) });
     }
     const strategies = [...byName.values()];
     const hasActivity = strategies.some(strategy => strategy.latest_activity
@@ -112,14 +119,21 @@ export function renderStrategyPerformance(performance, isOptions, settings = {},
         if (b === null) return -1;
         return b - a;
     });
-    const fxNote = demoMode
+    const fxNote = smart
+        ? 'Smart paper fill reconciliation'
+        : demoMode
         ? 'Simulated EUR amounts'
         : scorecard.status === 'loading'
         ? 'Waiting for fill reconciliation'
         : scorecard.fx_rate
             ? `EUR converted at USD/EUR ${Number(scorecard.fx_rate).toFixed(4)}${scorecard.fx_date ? ` · ${scorecard.fx_date}` : ''}${scorecard.fx_source ? ` · ${scorecard.fx_source}` : ''}`
             : 'EUR conversion unavailable';
-    const basisNote = isOptions ? 'percentages use summed entry leg premiums' : 'percentages use share cost basis';
+    const containsOptions = strategies.some(strategy => isOptionsStrategy(strategy, isOptions));
+    const containsEquity = strategies.some(strategy => !isOptionsStrategy(strategy, isOptions));
+    const basisNote = isOptions ? 'percentages use summed entry leg premiums'
+        : containsOptions && containsEquity ? 'share cost basis for equity · entry leg premiums for options'
+            : containsOptions ? 'percentages use summed entry leg premiums' : 'percentages use share cost basis';
+    const currency = smart ? 'USD' : 'EUR';
     const emptyMessage = scorecard.status === 'unavailable'
         ? scorecard.message || 'Broker fill history could not be reconciled.'
         : scorecard.status === 'loading'
@@ -128,17 +142,19 @@ export function renderStrategyPerformance(performance, isOptions, settings = {},
                 ? 'No confirmed fills with strategy attribution have been recorded yet.'
                 : 'No strategy P/L records are available yet.';
     return `<section class="card algo-panel algo-strategy-pnl-panel" aria-labelledby="algo-strategy-pnl-title">
-        <div class="algo-section-heading"><div><span class="algo-eyebrow">${demoMode ? 'DEMO STRATEGY RESULTS' : 'STRATEGY SCORECARD'}</span><h2 id="algo-strategy-pnl-title">Strategy P/L</h2><p>${demoMode ? 'Example results by strategy for preview only.' : `Latest confirmed activity and cumulative P/L by ${isOptions ? 'options' : 'equity'} strategy.`}</p></div><span class="algo-status-pill ${normalizedScorecard.status === 'ready' ? 'promising' : ''}">${escapeHtml(String(normalizedScorecard.status || 'unavailable').toUpperCase())}</span></div>
-        <div class="algo-strategy-pnl-meta"><span>Amounts in EUR · ${escapeHtml(basisNote)}</span><span>${escapeHtml(fxNote)}</span></div>
+        <div class="algo-section-heading"><div><span class="algo-eyebrow">${demoMode ? 'DEMO STRATEGY RESULTS' : smart ? 'SMART PAPER RESULTS' : 'STRATEGY SCORECARD'}</span><h2 id="algo-strategy-pnl-title">Strategy P/L</h2><p>${demoMode ? 'Example results by strategy for preview only.' : `Latest confirmed activity and cumulative P/L by ${smart ? 'Smart' : isOptions ? 'options' : 'equity'} strategy.`}</p></div><span class="algo-status-pill ${normalizedScorecard.status === 'ready' ? 'promising' : ''}">${escapeHtml(String(normalizedScorecard.status || 'unavailable').toUpperCase())}</span></div>
+        <div class="algo-strategy-pnl-meta"><span>Amounts in ${currency} · ${escapeHtml(basisNote)}</span><span>${escapeHtml(fxNote)}</span></div>
         ${rows.length ? `<div class="algo-strategy-pnl-grid algo-strategy-pnl-header" role="row"><span>Strategy</span><span>Latest activity</span><span>Latest P/L</span><span>Cumulative P/L</span></div><div class="algo-strategy-pnl-rows">${rows.map(strategy => {
             const latest = strategy.latest_activity || {};
             const pnlClass = classForReturn(strategy.cumulative_pnl_eur);
-            const badge = strategy === best && best?.cumulative_pnl_eur > 0
-                ? '<span class="algo-strategy-pnl-badge best">Top performer</span>'
-                : strategy === worst && worst?.cumulative_pnl_eur < 0
-                    ? '<span class="algo-strategy-pnl-badge review">Review</span>' : '';
+            const badges = [];
+            const rowIsOptions = isOptionsStrategy(strategy, isOptions);
+            if (rowIsOptions) badges.push('<span class="algo-strategy-pnl-badge options">Options</span>');
+            if (strategy === best && best?.cumulative_pnl_eur > 0) badges.push('<span class="algo-strategy-pnl-badge best">Top performer</span>');
+            else if (strategy === worst && worst?.cumulative_pnl_eur < 0) badges.push('<span class="algo-strategy-pnl-badge review">Review</span>');
+            const badge = badges.join('');
             const quantity = numberOrNull(latest.qty);
-            const unit = isOptions ? (quantity === 1 ? 'contract' : 'contracts') : (quantity === 1 ? 'share' : 'shares');
+            const unit = rowIsOptions ? (quantity === 1 ? 'contract' : 'contracts') : (quantity === 1 ? 'share' : 'shares');
             const activityTitle = [latest.action, latest.symbol].filter(Boolean).join(' · ')
                 || (scorecard.status === 'loading' ? 'Loading fill activity'
                     : scorecard.status === 'unavailable' ? 'Activity unavailable' : 'No filled activity');
@@ -149,10 +165,10 @@ export function renderStrategyPerformance(performance, isOptions, settings = {},
                 : scorecard.status === 'unavailable'
                     ? 'Broker fill history could not be reconciled'
                     : 'No activity in the fill journal';
-            const displayName = isOptions
+            const displayName = rowIsOptions
                 ? strategyDisplayName(strategy.strategy, true)
                 : strategyDisplayName(strategy.strategy);
-            return `<div class="algo-strategy-pnl-grid algo-strategy-pnl-row" role="row"><div class="algo-strategy-pnl-name"><strong>${escapeHtml(displayName)}</strong>${badge}</div><div class="algo-strategy-pnl-activity"><strong>${escapeHtml(activityTitle)}</strong><small>${escapeHtml(activityDetail || activityFallback)}</small></div><div class="algo-strategy-pnl-value"><strong class="${classForReturn(strategy.latest_pnl_eur)}">${signedMoney(strategy.latest_pnl_eur, 'EUR')}</strong><small class="${classForReturn(strategy.latest_pnl_pct)}">${signedPercent(strategy.latest_pnl_pct)}</small></div><div class="algo-strategy-pnl-value"><strong class="${pnlClass}">${signedMoney(strategy.cumulative_pnl_eur, 'EUR')}</strong><small class="${classForReturn(strategy.cumulative_pnl_pct)}">${signedPercent(strategy.cumulative_pnl_pct)}</small></div></div>`;
+            return `<div class="algo-strategy-pnl-grid algo-strategy-pnl-row" role="row"><div class="algo-strategy-pnl-name"><strong>${escapeHtml(displayName)}</strong>${badge}</div><div class="algo-strategy-pnl-activity"><strong>${escapeHtml(activityTitle)}</strong><small>${escapeHtml(activityDetail || activityFallback)}</small></div><div class="algo-strategy-pnl-value"><strong class="${classForReturn(strategy.latest_pnl_eur)}">${signedMoney(strategy.latest_pnl_eur, currency)}</strong><small class="${classForReturn(strategy.latest_pnl_pct)}">${signedPercent(strategy.latest_pnl_pct)}</small></div><div class="algo-strategy-pnl-value"><strong class="${pnlClass}">${signedMoney(strategy.cumulative_pnl_eur, currency)}</strong><small class="${classForReturn(strategy.cumulative_pnl_pct)}">${signedPercent(strategy.cumulative_pnl_pct)}</small></div></div>`;
         }).join('')}</div>` : `<div class="algo-empty algo-strategy-pnl-empty">${escapeHtml(emptyMessage)}</div>`}
         <p class="algo-strategy-pnl-note">${escapeHtml(normalizedScorecard.message || (demoMode ? 'Simulated example figures.' : 'Only recorded, strategy-attributed activity is included.'))}${normalizedScorecard.source ? ` · Source: ${escapeHtml(normalizedScorecard.source)}` : ''}${demoMode ? '' : ' · Gross P/L before fees.'}</p>
     </section>`;

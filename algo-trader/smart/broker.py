@@ -66,12 +66,33 @@ class SmartAlpaca:
         response.raise_for_status()
         return response.json()
 
-    def bars(self, symbol: str, *, start: datetime) -> list[dict]:
-        """Completed and in-progress daily bars, split- and dividend-adjusted, oldest first."""
+    def market_clock(self) -> dict:
+        """Return Alpaca's authoritative market clock for the configured paper account."""
+        payload = self._get(f"{self.base}/clock")
+        if not isinstance(payload, dict) or not isinstance(payload.get("is_open"), bool):
+            raise ValueError("Smart market clock response is malformed")
+        return payload
+
+    def market_calendar(self, day: str) -> dict | None:
+        """Return Alpaca's calendar row for a date, or None on a closed day."""
+        payload = self._get(f"{self.base}/calendar", params={"start": day, "end": day})
+        if not isinstance(payload, list):
+            raise ValueError("Smart market calendar response is malformed")
+        for row in payload:
+            if isinstance(row, dict) and str(row.get("date", "")) == day:
+                return row
+        return None
+
+    def bars(self, symbol: str, *, start: datetime, timeframe: str = "1Day",
+             end: datetime | None = None, adjustment: str = "all") -> list[dict]:
+        """Return Alpaca bars oldest first for daily history or a bounded intraday window."""
         rows: list[dict] = []
         token = None
         for _ in range(20):
-            params = {"timeframe": "1Day", "start": start.isoformat(), "limit": 10000, "adjustment": "all", "feed": "sip"}
+            params = {"timeframe": timeframe, "start": start.isoformat(), "limit": 10000,
+                      "adjustment": adjustment, "feed": "sip"}
+            if end is not None:
+                params["end"] = end.isoformat()
             if token:
                 params["page_token"] = token
             payload = self._get(f"{config.DATA_BASE_URL}/stocks/{symbol}/bars", params=params)

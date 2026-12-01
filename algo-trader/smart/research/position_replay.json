@@ -1,0 +1,39 @@
+{
+  "strategy_id": "smart_pullback_candidate_v2",
+  "status": "historical_replay",
+  "selected_candidate": "confidence_sized_no_caution",
+  "data_source": "OpenStock Alpaca SIP split-adjusted regular-session 5-minute SPCX bars",
+  "period": {
+    "start": "2026-06-15",
+    "end": "2026-11-30",
+    "sessions": 117
+  },
+  "starting_equity_usd": 100000,
+  "ending_equity_usd": 107576.43,
+  "net_return_pct": 7.576,
+  "max_mark_to_market_drawdown_pct": 16.692,
+  "closed_positions": 7,
+  "entry_fills": 14,
+  "exit_fills": 14,
+  "estimated_fees_usd": 9.88,
+  "open_position_at_end": {
+    "shares": 696,
+    "average_entry_usd": 151.14088,
+    "estimated_liquidation_pnl_usd": -9429.96
+  },
+  "no_post_win_size_throttle": true,
+  "execution_assumptions": {
+    "adverse_allowance_bps": 25,
+    "buy_fill": "next 5-minute open, subject to a signal-price limit",
+    "profit_target_fill": "bar-high touch with 25 bp cushion, sold at target limit",
+    "commissions": 0,
+    "estimated_pass_through_fees": ["SEC", "FINRA TAF", "CAT"]
+  },
+  "limitations": [
+    "This stored replay reflects the former one-session add wait and regular-session-only exits; it does not model the active immediate-add or extended-hours rules.",
+    "This is a six-month in-sample replay, not out-of-sample validation.",
+    "OHLC bars do not establish executable bid/ask depth, queue position, or exact intrabar order.",
+    "One open position ended with an estimated liquidation loss of about $9,430; no forced loss exit is part of the candidate.",
+    "The user's positive long-term drift assumption is a strategy prior, not a forecast established by this dataset."
+  ]
+}

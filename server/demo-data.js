@@ -227,6 +227,86 @@ function algoPayload(accountType = 'equity', nowValue = new Date()) {
     };
 }
 
+function smartPayload(nowValue = new Date()) {
+    const now = date(nowValue);
+    const timestamp = now.toISOString();
+    const previousScan = new Date(now.getTime() - 5 * 60_000).toISOString();
+    const entryTime = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
+    const history = equityHistory('smart', now).map(row => ({
+        ...row,
+        cash: Number((row.equity * 0.69).toFixed(2)),
+        invested: Number((row.equity * 0.31).toFixed(2)),
+        position_count: 1,
+    }));
+    const decisions = [
+        {
+            date: timestamp.slice(0, 10), timestamp, symbol: 'ANT',
+            bar_timestamp: new Date(now.getTime() - 5 * 60_000).toISOString(),
+            state: 'flat', composite: null, reason: 'waiting for 20 completed sessions for H20',
+            order: null, submitted: false,
+        },
+        {
+            date: timestamp.slice(0, 10), timestamp: previousScan, symbol: 'SPCX',
+            bar_timestamp: new Date(now.getTime() - 10 * 60_000).toISOString(),
+            state: 'long', composite: 0.64, reason: 'position held; no profit target reached',
+            order: null, submitted: false,
+        },
+        {
+            date: entryTime.slice(0, 10), timestamp: entryTime, symbol: 'SPCX',
+            bar_timestamp: new Date(now.getTime() - 24 * 60 * 60_000 - 5 * 60_000).toISOString(),
+            state: 'long', composite: 0.61, reason: 'h20_pullback_entry',
+            entry: { drawdown_pct: 6.7, target_deployment_pct: 30 },
+            order: { symbol: 'SPCX', side: 'buy', qty: '242', limit_price: '123.80' },
+            submitted: false,
+        },
+    ];
+    const activeStrategy = 'smart_pullback_candidate_v2';
+    return {
+        demo_mode: true,
+        account_type: 'smart',
+        account: {
+            mode: 'paper',
+            market_state: 'OPEN', market_status: 'OPEN', session_phase: 'REGULAR',
+            regime: 'long', symbol_states: { SPCX: 'long', ANT: 'flat' },
+            volatility_state: 'not used', regime_engine: 'H20 pullback',
+            last_scan_at: timestamp, last_scan_status: 'ok',
+            entries_paused: true,
+            entry_pause_reasons: ['Demo mode uses simulated data; no orders are sent.'],
+            active_strategies: [activeStrategy],
+            active_strategies_label: 'SPCX + ANT pullback candidate',
+            universe_count: 2,
+        },
+        performance: {
+            history,
+            latest_snapshot: history.at(-1) || null,
+            metrics: calculateMetrics(history),
+        },
+        strategy_performance: {
+            status: 'ready',
+            strategies: [{
+                strategy: activeStrategy, latest_activity: timestamp,
+                latest_pnl_eur: null, latest_pnl_pct: null,
+                cumulative_pnl_eur: null, cumulative_pnl_pct: null, complete: true,
+            }],
+            known_strategies: [activeStrategy], fx_rate: null,
+        },
+        activity: [
+            { at: timestamp, kind: 'signal', title: 'Smart ANT H20 warm-up', detail: 'Waiting for 20 completed sessions · simulated only', status: 'flat' },
+            { at: previousScan, kind: 'signal', title: 'Smart SPCX position held', detail: 'No profit target reached · simulated only', status: 'long' },
+            { at: entryTime, kind: 'order', title: 'Demo Smart buy 242 SPCX', detail: 'Limit 123.80 · simulated fill only', status: 'simulated' },
+        ],
+        research: {
+            history: decisions.map(item => ({
+                ...item,
+                created_at: item.timestamp,
+                result: `${item.reason} · factor ${item.composite === null ? 'n/a' : item.composite.toFixed(2)} · ${item.state.toUpperCase()}`,
+            })),
+        },
+        settings: {},
+        settings_readonly_fields: [],
+    };
+}
+
 function momentumPayload(nowValue = new Date()) {
     const now = date(nowValue);
     const history = equityHistory('momentum', now);
@@ -328,4 +408,4 @@ function dataStatusPayload(nowValue = new Date()) {
     };
 }
 
-module.exports = { labOverview, universePayload, universeHistory, algoPayload, momentumPayload, dataStatusPayload };
+module.exports = { labOverview, universePayload, universeHistory, algoPayload, smartPayload, momentumPayload, dataStatusPayload };

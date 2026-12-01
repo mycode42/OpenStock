@@ -2,6 +2,19 @@
 
 All notable changes to OpenStock, including the Algo Trader. Each release lists its dashboard changes and its Algo Trader changes.
 
+## Unreleased
+
+### Added
+
+- Smart paper trading now scans SPCX and ANT with the same H20 pullback rules. Each ticker has its own bar history, while the account keeps one active position cycle so both names cannot size against the same cash. ANT waits for 20 completed sessions before it can form an H20 reference.
+- Smart Research shows the active rules, the stored position replay and recent per-symbol paper decisions. Demo mode supplies matching simulated account, scan and order-history data without contacting a broker.
+- The Equity account combines its equity and options strategy activity, and the Research page includes an archive of options research runs.
+
+### Changed
+
+- Smart uses completed five-minute bars through premarket, regular and after-hours sessions. Its paper account keeps the existing order cap, reserve and quote checks.
+- Removed the SPCX-only strategy label from Smart Research.
+
 ## 3.5.3 - 2026-11-15
 
 ### Added

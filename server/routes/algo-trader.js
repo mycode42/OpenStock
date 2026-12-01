@@ -4,12 +4,86 @@ const { attachEuroAmounts, equityStrategyPerformance, optionsStrategyPerformance
 const { loadOptionsSettings, loadSettings } = require('../algo-trader/settings');
 const { loadRules } = require('../algo-trader/settings-rules');
 const { buildPayload, readSnapshotHistory } = require('../algo-trader/equity');
+const { buildOptionsPayload } = require('../algo-trader/options');
 const { UNIVERSE_HISTORY_RANGES, buildUniversePayload, fetchAlpacaUniverseHistory } = require('../algo-trader/universe');
-const { buildSmartPayload } = require('../algo-trader/smart');
+const { buildSmartPayload, SMART_SETTINGS, SMART_REPLAY } = require('../algo-trader/smart');
 const { LabError, ResearchLab } = require('../algo-trader/research-lab');
 const { buildDataStatus } = require('../algo-trader/data-status');
 const research = require('../algo-trader/research-control');
 const { buildMomentumPayload } = require('../algo-trader/momentum-paper');
+
+function mergeOptionsIntoEquity(equityPayload, optionsPayload) {
+    const equityPerformance = safeObject(equityPayload.strategy_performance);
+    const optionsPerformance = safeObject(optionsPayload?.strategy_performance);
+    const optionsStrategies = (Array.isArray(optionsPerformance.strategies) ? optionsPerformance.strategies : [])
+        .map(strategy => ({ ...strategy, is_options: true, asset_class: 'options' }));
+    const strategies = [
+        ...(Array.isArray(equityPerformance.strategies) ? equityPerformance.strategies : []),
+        ...optionsStrategies,
+    ];
+    const hasActivity = strategies.some(strategy => strategy.latest_activity
+        || strategy.cumulative_pnl_eur !== null && strategy.cumulative_pnl_eur !== undefined);
+    const completeStatuses = new Set(['ready', 'empty']);
+    const status = completeStatuses.has(equityPerformance.status) && completeStatuses.has(optionsPerformance.status)
+        ? hasActivity ? 'ready' : 'empty'
+        : 'partial';
+    const knownStrategies = [...new Set([
+        ...(Array.isArray(equityPerformance.known_strategies) ? equityPerformance.known_strategies : []),
+        ...(Array.isArray(optionsPerformance.known_strategies) ? optionsPerformance.known_strategies : []),
+    ])];
+    const optionsActivity = (Array.isArray(optionsPayload?.activity) ? optionsPayload.activity : []).map(item => {
+        const title = String(item.title || 'activity')
+            .replace(/^(?:Smart|Options)\s*(?:·\s*)?/i, '')
+            .replace(/\bSmart\b/gi, 'Options');
+        return { ...item, title: `Options · ${title}` };
+    });
+    const activityTime = value => {
+        const timestamp = Date.parse(value || '');
+        return Number.isFinite(timestamp) ? timestamp : 0;
+    };
+    const activity = [...(Array.isArray(equityPayload.activity) ? equityPayload.activity : []), ...optionsActivity]
+        .filter(item => item.at)
+        .sort((left, right) => activityTime(right.at) - activityTime(left.at))
+        .slice(0, 24);
+    const optionsActiveStrategies = (Array.isArray(optionsPayload?.account?.active_strategies) ? optionsPayload.account.active_strategies : [])
+        .map(strategy => `Options · ${String(strategy).replace(/^Options\s*(?:·\s*)?/i, '')}`);
+    const activeStrategies = [...new Set([
+        ...(Array.isArray(equityPayload.account?.active_strategies) ? equityPayload.account.active_strategies : []),
+        ...optionsActiveStrategies,
+    ])];
+    const optionsUnavailable = optionsPerformance.status === 'unavailable';
+    return {
+        ...equityPayload,
+        account: {
+            ...equityPayload.account,
+            active_strategies: activeStrategies,
+            active_strategies_label: 'Equity and options strategies',
+        },
+        strategy_performance: {
+            ...equityPerformance,
+            status,
+            message: optionsUnavailable
+                ? 'Equity activity is available; Options activity could not be reconciled.'
+                : 'Equity and Options strategy fills and activity are shown together.',
+            source: optionsUnavailable ? equityPerformance.source : 'Alpaca paper equity and options records',
+            fx_rate: equityPerformance.fx_rate ?? optionsPerformance.fx_rate ?? null,
+            fx_date: equityPerformance.fx_date || optionsPerformance.fx_date || null,
+            fx_source: equityPerformance.fx_source || optionsPerformance.fx_source || null,
+            known_strategies: knownStrategies,
+            strategies,
+        },
+        activity,
+    };
+}
+
+async function readOptionsForEquity(root) {
+    try {
+        return await buildOptionsPayload(root);
+    } catch (error) {
+        console.error(`Options activity unavailable in Equity view: ${error.message}`);
+        return { account: {}, activity: [], strategy_performance: { status: 'unavailable', strategies: [], known_strategies: [] } };
+    }
+}
 
 module.exports = function registerAlgoTraderRoutes({ app, root = require('../../lib/paths').algoTraderRoot(), now = () => new Date() }) {
     app.get('/api/algo-trader/universe/:symbol/history', async (req, res) => {
@@ -62,8 +136,9 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
         const account = requested === 'options' ? 'smart' : requested;
         if (!['equity', 'smart'].includes(account)) return res.status(400).json({ error: 'Unsupported Algo Trader account' });
         if (app.locals?.demoMode) {
-            const demoAccount = account === 'smart' ? 'options' : account;
-            const payload = app.locals.demoData.algoPayload(demoAccount, now());
+            const payload = account === 'smart'
+                ? app.locals.demoData.smartPayload(now())
+                : app.locals.demoData.algoPayload(account, now());
             return res.json({ history: payload.performance?.history || [] });
         }
         try {
@@ -90,7 +165,22 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
         if (!['equity', 'smart'].includes(account)) return res.status(400).json({ error: 'Unsupported Algo Trader account' });
         const includeHistory = req.query?.include_history !== '0';
         if (app.locals?.demoMode) {
-            const payload = app.locals.demoData.algoPayload(account === 'smart' ? 'options' : account, now());
+            const payload = account === 'smart'
+                ? app.locals.demoData.smartPayload(now())
+                : app.locals.demoData.algoPayload(account, now());
+            if (account === 'smart') {
+                payload.account = { ...(payload.account || {}), active_strategies: [SMART_SETTINGS.strategy], active_strategies_label: 'SPCX + ANT pullback candidate', regime_engine: 'H20 pullback' };
+                payload.settings = { ...SMART_SETTINGS, read_only: true };
+                payload.settings_readonly_fields = Object.keys(SMART_SETTINGS);
+                payload.strategy_research = SMART_REPLAY;
+            } else if (account === 'equity') {
+                const combined = mergeOptionsIntoEquity(payload, app.locals.demoData.algoPayload('options', now()));
+                if (!includeHistory) {
+                    const performance = safeObject(combined.performance);
+                    combined.performance = { ...performance, history: [], latest_snapshot: performance.latest_snapshot || performance.history?.at(-1) || null };
+                }
+                return res.json(combined);
+            }
             if (!includeHistory) {
                 const performance = safeObject(payload.performance);
                 payload.performance = { ...performance, history: [], latest_snapshot: performance.latest_snapshot || performance.history?.at(-1) || null };
@@ -100,7 +190,10 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
         try {
             const payload = account === 'smart'
                 ? await buildSmartPayload(root, { includeHistory })
-                : await buildPayload(root, { includeHistory });
+                : mergeOptionsIntoEquity(
+                    await buildPayload(root, { includeHistory }),
+                    await readOptionsForEquity(root),
+                );
             res.json(payload);
         }
         catch (error) {
@@ -121,6 +214,42 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
                 throw error;
             }
         },
+    });
+    app.get('/api/algo-trader/research/archive', async (req, res) => {
+        const account = String(req.query?.account || 'options');
+        if (account !== 'options') return res.status(400).json({ error: 'Only the options research archive is served here' });
+        if (app.locals?.demoMode) return res.json({ demo_mode: true, history: [] });
+        try {
+            const jobs = await lab.recentJobs('options', 50);
+            const history = await Promise.all(jobs.map(async job => {
+                let results = [];
+                try { results = (await lab.jobResults(job.id)).results || []; }
+                catch (error) { results = [{ status: 'error', error: error.message }]; }
+                const errors = results.filter(item => item.status === 'error').length;
+                const trades = results.reduce((sum, item) => sum + (Number(item.observed_oos_trades ?? item.exploratory?.trade_count) || 0), 0);
+                const names = (job.strategies || []).map(name => String(name).replaceAll('_', ' '));
+                const createdAt = Number.isFinite(Date.parse(job.created_at || ''))
+                    ? new Date(job.created_at).toISOString()
+                    : null;
+                return {
+                    date: job.id,
+                    date_label: createdAt || job.id,
+                    created_at: createdAt,
+                    status: job.state,
+                    result: `${names.join(', ') || 'Options research'} · ${results.length} underlying result(s)`,
+                    active_trials: (job.strategies || []).length,
+                    trades,
+                    errors,
+                    options_strategies: (job.strategies || []).map(name => ({ name, status: errors ? 'error' : job.state === 'finished' ? 'completed' : job.state })),
+                    options_lab_results: results,
+                };
+            }));
+            res.set('Cache-Control', 'no-store');
+            res.json({ demo_mode: false, history });
+        } catch (error) {
+            console.error(`Options research archive unavailable: ${error.message}`);
+            res.status(503).json({ error: 'Options research archive is unavailable' });
+        }
     });
     const labRoute = (handler) => async (req, res) => {
         try {

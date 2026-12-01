@@ -24,6 +24,17 @@ function makeDb(t) {
     return db;
 }
 
+test('the demo Smart account supplies the H20 research layout with both universe symbols', () => {
+    const payload = demoData.smartPayload(NOW);
+    assert.equal(payload.demo_mode, true);
+    assert.equal(payload.account_type, 'smart');
+    assert.equal(payload.account.universe_count, 2);
+    assert.deepEqual(payload.account.symbol_states, { SPCX: 'long', ANT: 'flat' });
+    assert.ok(payload.research.history.some(item => item.symbol === 'ANT' && item.reason.includes('20 completed sessions')));
+    assert.ok(payload.research.history.some(item => item.symbol === 'SPCX' && item.order?.symbol === 'SPCX'));
+    assert.equal(payload.performance.latest_snapshot.position_count, 1);
+});
+
 test('the demo seed creates the watchlist, its levels and a retired level once', t => {
     const db = makeDb(t);
     assert.equal(seedDemoWatchlist(db, NOW), true);

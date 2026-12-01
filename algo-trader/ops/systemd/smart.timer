@@ -1,10 +1,13 @@
 # Template: scripts/install_units.py renders the unit. Times are America/New_York, so the schedule does not depend on the host clock.
-# Runs each weekday at 15:50 New York time, ten minutes before the close, so the score uses completed sessions.
+# Checks entries and exits in U.S. premarket, regular, and after-hours sessions.
+# The runner evaluates each completed 5-minute entry bar once.
 [Unit]
-Description=Smart factor sleeve daily decision (timer)
+Description=Smart SPCX pullback paper trader (timer)
 
 [Timer]
-OnCalendar=Mon..Fri *-*-* 15:50:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 04..08:*:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 09:30..59:00 America/New_York
+OnCalendar=Mon..Fri *-*-* 10..19:*:00 America/New_York
 Unit=smart.service
 
 [Install]

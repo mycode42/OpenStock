@@ -8,6 +8,7 @@ Part of the [OpenStock README](../README.md).
 - **Quotes.** Prices move a little around fixed reference values. They are labelled as simulated market data.
 - **Orders.** Limit orders are accepted, rest until the simulated price reaches them, and fill on the next status check. A marketable limit fills at once. Cancel works. Filled orders change the simulated positions and the journal.
 - **Journal and history.** The Journal, the stock charts and the Algo Trader pages show simulated history in USD.
+- **Smart research.** The H20 pullback page shows the two-name SPCX/ANT universe, the candidate rules and replay, plus sample per-symbol decisions. ANT is shown warming up until it has 20 completed sessions. All account, scan and order examples are simulated.
 
 Nothing is sent to a broker. The simulator never opens a network connection, and it accepts orders only in the demo database, so a real database can never receive a simulated order.
 

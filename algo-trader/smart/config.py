@@ -1,12 +1,12 @@
-"""Smart sleeve settings: fixed universe, paper account, and the per-name strategy thresholds."""
+"""Smart sleeve settings: fixed universe, paper account, and pullback strategy thresholds."""
 
 from __future__ import annotations
 
 from strategies.multi_factor.config import DEFAULT_CONFIG as MULTI_FACTOR
 
-STRATEGY_ID = "smart_factor"
+STRATEGY_ID = "smart_pullback_candidate_v2"
 # The fixed universe. Smart trades only these names; there is no selector.
-UNIVERSE = ("SPCX",)
+UNIVERSE = ("SPCX", "ANT")
 PAPER_BASE_URL = "https://paper-api.alpaca.markets/v2"
 DATA_BASE_URL = "https://data.alpaca.markets/v2"
 
@@ -30,10 +30,11 @@ PERCENTILE_WINDOW = 252
 MIN_PERCENTILE_OBSERVATIONS = 40
 MIN_FACTORS_AVAILABLE = 2
 
-# Hysteresis: enter long above the enter score, leave only below the exit score.
+# Kept for the legacy standalone factor-state helpers. The productive Smart
+# runner uses pullback_candidate.py and does not use these enter/exit gates.
 ENTER_SCORE = 0.60
 EXIT_SCORE = 0.40
-TARGET_WEIGHT = 0.90
+
 ORDER_BAND_BPS = 25
 MAX_ORDER_NOTIONAL_USD = 100_000.0
 # Calendar days of daily bars requested. Enough for the 6-month lookback plus the percentile window.

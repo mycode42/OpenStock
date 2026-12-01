@@ -1135,7 +1135,15 @@ class ResearchLab {
             .filter(job => job && job.account === account)
             .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
             .slice(0, limit)
-            .map(job => ({ id: job.id, account: job.account, state: job.state, created_at: job.created_at ?? null, strategies: job.strategies || [] }));
+            .map(job => ({
+                id: job.id,
+                account: job.account,
+                state: job.state,
+                created_at: job.created_at ?? null,
+                strategies: Array.isArray(job.strategies) && job.strategies.length
+                    ? job.strategies
+                    : (job.strategy ? [job.strategy] : []),
+            }));
     }
 
     async overview(account = 'options') {

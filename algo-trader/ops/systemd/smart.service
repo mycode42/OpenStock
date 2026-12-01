@@ -1,7 +1,7 @@
 # Template: scripts/install_units.py renders {ROOT}, {ENV_FILE}, and {PYTHON} into ~/.config/systemd/user.
 # Started by smart.timer. The standalone Smart sleeve on its own paper account (ALPACA_SMART_*); output appends to data/algo/logs/.
 [Unit]
-Description=Smart factor sleeve daily decision
+Description=Smart SPCX pullback paper decision
 
 [Service]
 Type=oneshot

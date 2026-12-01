@@ -421,7 +421,7 @@ function renderLab() {
     const isOptions = state.account === 'options';
     const strategy = current();
     const heading = isOptions
-        ? '<p>One job at a time, on the shared universe. Lab runs never change the live champion; promotion is a separate, confirmed step.</p>'
+        ? '<p>One job at a time on the shared universe. Lab runs never change the live champion; promotion is a separate, confirmed step.</p>'
         : '<p>Pick the strategies, profiles and dates for a run. Every run uses the latest data and writes to its own folder, never the nightly report.</p>';
     const body = isOptions
         ? `<div class="lab-grid">
@@ -439,8 +439,9 @@ function renderLab() {
           <div class="lab-fullwidth">${renderProfilePanel(strategy)}</div>
           <div class="lab-fullwidth">${renderPlanPanel()}</div>`;
     return `<section class="card algo-panel lab-panel" id="research-lab">
-        <div class="lab-head"><div class="algo-section-heading"><div><span class="algo-eyebrow">RESEARCH LAB</span><h2>Interactive ${isOptions ? 'Smart' : 'equity'} research</h2>${heading}</div></div>
-            <div id="system-gauge" class="sys-gauge" aria-label="Host load"></div></div>
+        <div class="lab-head"><div class="algo-section-heading"><div><span class="algo-eyebrow">RESEARCH LAB</span><h2>Interactive ${isOptions ? 'Options' : 'Equity'} research</h2>${heading}</div></div>
+            <div class="lab-head-controls"><div class="algo-account-switch lab-account-switch" role="group" aria-label="Research lab type"><button type="button" data-lab-account-mode="equity" class="${isOptions ? '' : 'active'}" aria-pressed="${!isOptions}">Equity lab</button><button type="button" data-lab-account-mode="options" class="${isOptions ? 'active' : ''}" aria-pressed="${isOptions}">Options lab</button></div>
+            <div id="system-gauge" class="sys-gauge" aria-label="Host load"></div></div></div>
         ${notice}
         ${state.overview.read_only ? '<p class="lab-muted">Demo: sample profiles and results. Runs, plan changes and saved profiles are disabled.</p>' : ''}
         ${body}
@@ -656,6 +657,12 @@ export function mountResearchLab(element, account = 'options') {
     if (!boundHosts.has(element)) {
         boundHosts.add(element);
         element.addEventListener('click', event => {
+            const accountButton = event.target.closest('[data-lab-account-mode]');
+            if (accountButton && element.contains(accountButton)) {
+                const account = accountButton.dataset.labAccountMode;
+                if (['equity', 'options'].includes(account) && account !== state.account) mountResearchLab(element, account);
+                return;
+            }
             const strategyButton = event.target.closest('[data-lab-strategy]');
             if (strategyButton) {
                 state.strategy = strategyButton.dataset.labStrategy;

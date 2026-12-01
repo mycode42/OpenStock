@@ -1,171 +1,121 @@
-"""Smart sleeve: per-name factor scores, hysteresis, and the daily runner against a fake paper broker."""
+"""Smart's price-factor tilt and paper-only intraday runner contract."""
 
 import json
-import random
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from smart import config, factors, runner, strategy
+from smart import config, factors, pullback_candidate, runner
 from smart.broker import SmartAlpaca
 
 
-NOW = datetime(2026, 11, 18, 21, 30, tzinfo=timezone.utc)  # 16:30 New York: today's bar is complete
+NOW = datetime(2026, 12, 1, 14, 35, tzinfo=timezone.utc)  # 09:35 New York
 
 
-def _series(n, *, drift=0.002, noise=0.004):
-    """A flat, noisy history of 200 sessions, then `n - 200` sessions with the given drift and the same noise."""
-    rng = random.Random(7)
-    closes, volumes = [], []
-    price = 100.0
-    for i in range(n):
-        step_drift = 0.0 if i < 200 else drift
-        price *= 1 + step_drift + rng.uniform(-noise, noise)
-        closes.append(price)
-        volumes.append(1_000_000.0)
-    return closes, volumes
+def _daily_bars():
+    start = datetime(2026, 10, 20, tzinfo=timezone.utc)
+    rows = []
+    for index in range(30):
+        day = start + timedelta(days=index)
+        rows.append({"t": day.isoformat(), "h": 134.0, "l": 118.0, "c": 125.0, "v": 1_000_000})
+    return rows
 
 
-def _bars(closes, volumes, end=datetime(2026, 11, 17, tzinfo=timezone.utc)):
-    total = len(closes)
-    return [
-        {"t": (end - timedelta(days=total - 1 - i)).isoformat(), "c": c, "v": v}
-        for i, (c, v) in enumerate(zip(closes, volumes))
-    ]
-
-
-def test_a_name_that_has_turned_up_scores_high_on_its_own_history():
-    closes, volumes = _series(260, drift=0.01)
-    scored = factors.score(closes, volumes)
-    assert scored["composite"] is not None and scored["composite"] > config.ENTER_SCORE
-    assert "momentum_1m" in scored["percentiles"]
-
-
-def test_a_name_that_has_turned_down_scores_low_on_its_own_history():
-    closes, volumes = _series(260, drift=-0.01)
-    scored = factors.score(closes, volumes)
-    assert scored["composite"] is not None and scored["composite"] < config.EXIT_SCORE
-
-
-def test_too_little_history_gives_no_score():
-    closes, volumes = _series(20)
-    scored = factors.score(closes, volumes)
-    assert scored["composite"] is None
-    assert scored["reason"] == "not enough factor history"
-
-
-def test_momentum_six_months_waits_for_its_lookback_plus_history():
-    closes, volumes = _series(140)
-    assert "momentum_6m" not in factors.score(closes, volumes)["percentiles"]
-    closes, volumes = _series(260)
-    assert "momentum_6m" in factors.score(closes, volumes)["percentiles"]
-
-
-def test_hysteresis_enters_above_the_enter_score_and_leaves_only_below_the_exit_score():
-    assert strategy.next_state(strategy.FLAT, config.ENTER_SCORE) == strategy.LONG
-    assert strategy.next_state(strategy.FLAT, config.ENTER_SCORE - 0.01) == strategy.FLAT
-    middle = (config.ENTER_SCORE + config.EXIT_SCORE) / 2
-    assert strategy.next_state(strategy.LONG, middle) == strategy.LONG
-    assert strategy.next_state(strategy.LONG, config.EXIT_SCORE - 0.01) == strategy.FLAT
-    assert strategy.next_state(strategy.LONG, None) == strategy.LONG
+def test_factor_composite_remains_a_non_vetoing_size_input():
+    assert pullback_candidate.target_deployment_fraction(0.06716417910447758, 0.0) == pytest.approx(0.30)
+    assert pullback_candidate.target_deployment_fraction(0.1791044776119403, 1.0) == pytest.approx(0.90)
+    assert factors.score([100.0] * 20, [1_000.0] * 20)["composite"] is None
 
 
 class FakeBroker:
-    def __init__(self, closes, volumes, *, bid=99.0, ask=100.0, equity=100_000.0, holdings=0.0, open_orders=(), existing=None):
-        self.account = {"id": "smart-acct", "equity": str(equity), "last_equity": str(equity), "status": "ACTIVE"}
-        self._bars = _bars(closes, volumes)
-        self._holdings = holdings
-        self._open = list(open_orders)
-        self._existing = existing or {}
-        self.bid, self.ask = bid, ask
+    def __init__(self, *, position=None, open_orders=(), existing=None, market_open=True):
+        self.position = position
+        self.orders = list(open_orders)
+        self.existing = existing or {}
+        self.market_open = market_open
         self.submitted = []
 
-    def verify_account(self):
-        return self.account
+    def market_clock(self):
+        return {"is_open": self.market_open, "next_close": "2026-12-01T21:00:00Z"}
 
-    def bars(self, symbol, *, start):
-        return self._bars
+    def verify_account(self):
+        return {"id": "smart-paper", "status": "ACTIVE", "cash": "100000", "equity": "100000", "last_equity": "100000"}
+
+    def bars(self, symbol, *, start, timeframe="1Day", end=None, adjustment="all"):
+        if timeframe == "1Day":
+            return _daily_bars()
+        return [{
+            "t": "2026-12-01T14:30:00+00:00",
+            "o": 126.0,
+            "h": 130.0,
+            "l": 120.0,
+            "c": 125.0,
+            "v": 250_000,
+        }]
 
     def positions(self):
-        return [{"symbol": "SPCX", "qty": str(self._holdings), "market_value": str(self._holdings * self.ask)}] if self._holdings else []
+        return [self.position] if self.position else []
 
     def open_orders(self):
-        return self._open
+        return self.orders
 
     def order_by_client_id(self, client_order_id):
-        return self._existing.get(client_order_id)
+        return self.existing.get(client_order_id)
 
-    def bid_ask(self, symbol):
-        return self.bid, self.ask
+    def bid_ask(self, symbol, *, max_age_seconds=120):
+        return 123.5, 123.8
 
-    def submit_order(self, payload):
-        self.submitted.append(payload)
-        return {"id": "smart-order-1", "status": "accepted"}
-
-
-def _rising():
-    return _series(260, drift=0.01)
+    def submit_order(self, order):
+        self.submitted.append(order)
+        return {"id": "smart-paper-order", "status": "accepted"}
 
 
-def _falling():
-    return _series(260, drift=-0.01)
-
-
-def test_a_rising_name_buys_at_a_limit_just_above_the_ask(tmp_path):
-    closes, volumes = _rising()
-    broker = FakeBroker(closes, volumes)
+def test_runner_sizes_the_first_pullback_from_free_cash_and_only_plans_without_submit(tmp_path):
+    broker = FakeBroker()
     result = runner.run(submit=False, now=NOW, broker=broker, state_path=tmp_path / "state.json")
-    assert result["decision"]["state"] == strategy.LONG
-    order = result["order"]
-    assert order["side"] == "buy" and order["type"] == "limit" and order["time_in_force"] == "day"
-    assert float(order["limit_price"]) > 100.0
-    assert int(order["qty"]) == int(100_000 * config.TARGET_WEIGHT // closes[-1])
-    assert broker.submitted == [] and result["submitted"] is False
+
+    assert result["signal"] == "h20_pullback_entry"
+    assert result["entry"]["drawdown_pct"] == pytest.approx(6.716, abs=0.001)
+    assert result["entry"]["target_deployment_pct"] == pytest.approx(30.0)
+    assert result["order"]["side"] == "buy"
+    assert result["order"]["type"] == "limit"
+    assert result["order"]["extended_hours"] is True
+    assert float(result["order"]["limit_price"]) == 123.80
+    assert int(result["order"]["qty"]) == 242
+    assert broker.submitted == []
+    assert not (tmp_path / "state.json").exists()
 
 
-def test_submit_places_exactly_one_order_and_records_state(tmp_path):
-    closes, volumes = _rising()
-    broker = FakeBroker(closes, volumes)
-    result = runner.run(submit=True, now=NOW, broker=broker, state_path=tmp_path / "state.json")
-    assert result["submitted"] is True and len(broker.submitted) == 1
-    saved = json.loads((tmp_path / "state.json").read_text())
-    assert saved["state"] == strategy.LONG
-    assert saved["decisions"][-1]["submitted"] is True
+def test_runner_persists_a_submitted_order_and_does_not_duplicate_while_pending(tmp_path):
+    path = tmp_path / "state.json"
+    broker = FakeBroker()
+    result = runner.run(submit=True, now=NOW, broker=broker, state_path=path)
+    saved = json.loads(path.read_text())
+
+    assert result["submitted"] is True
+    assert saved["strategy"] == config.STRATEGY_ID
+    assert saved["pending_order"]["client_order_id"] == result["order"]["client_order_id"]
+    again = runner.run(submit=True, now=NOW, broker=broker, state_path=path)
+    assert again["submitted"] is False
+    assert len(broker.submitted) == 1
 
 
-def test_a_second_run_on_the_same_day_does_not_order_twice(tmp_path):
-    closes, volumes = _rising()
-    first = FakeBroker(closes, volumes)
-    result = runner.run(submit=True, now=NOW, broker=first, state_path=tmp_path / "state.json")
-    client_id = result["order"]["client_order_id"]
-    again = FakeBroker(closes, volumes, existing={client_id: {"id": "smart-order-1"}})
-    second = runner.run(submit=True, now=NOW, broker=again, state_path=tmp_path / "state.json")
-    assert second["submitted"] is False and second["note"] == "today's order already exists"
-    assert again.submitted == []
-
-
-def test_an_open_smart_order_blocks_a_new_one(tmp_path):
-    closes, volumes = _rising()
-    broker = FakeBroker(closes, volumes, open_orders=[{"symbol": "SPCX", "status": "new"}])
-    result = runner.run(submit=True, now=NOW, broker=broker, state_path=tmp_path / "state.json")
-    assert result["order"] is None and result["note"] == "an earlier Smart order is still open"
-
-
-def test_a_flat_signal_with_no_position_does_nothing(tmp_path):
-    closes, volumes = _falling()
-    broker = FakeBroker(closes, volumes)
-    result = runner.run(submit=True, now=NOW, broker=broker, state_path=tmp_path / "state.json")
-    assert result["decision"]["state"] == strategy.FLAT
-    assert result["order"] is None and broker.submitted == []
-
-
-def test_leaving_a_long_position_sells_it(tmp_path):
-    closes, volumes = _falling()
-    broker = FakeBroker(closes, volumes, holdings=500.0)
-    (tmp_path / "state.json").write_text(json.dumps({"state": strategy.LONG, "decisions": []}))
+def test_runner_sells_the_whole_position_when_opening_spike_touches_five_percent(tmp_path):
+    broker = FakeBroker(position={"symbol": "SPCX", "qty": "500", "avg_entry_price": "100"})
     result = runner.run(submit=False, now=NOW, broker=broker, state_path=tmp_path / "state.json")
-    assert result["order"]["side"] == "sell" and result["order"]["qty"] == "500"
-    assert float(result["order"]["limit_price"]) < 99.0
+
+    assert result["signal"] == "profit_target_5pct"
+    assert result["order"]["side"] == "sell"
+    assert result["order"]["qty"] == "500"
+    assert float(result["order"]["limit_price"]) >= 105.0
+
+
+def test_runner_does_not_contact_the_account_when_the_market_clock_is_closed(tmp_path):
+    broker = FakeBroker(market_open=False)
+    result = runner.run(submit=True, now=NOW, broker=broker, state_path=tmp_path / "state.json")
+
+    assert result["market_open"] is False
+    assert result["submitted"] is False
 
 
 def test_the_smart_client_refuses_a_live_endpoint(monkeypatch):
@@ -177,5 +127,6 @@ def test_the_smart_client_refuses_a_live_endpoint(monkeypatch):
         SmartAlpaca()
 
 
-def test_the_universe_is_fixed_to_spcx():
-    assert config.UNIVERSE == ("SPCX",)
+def test_smart_universe_includes_spcx_and_ant():
+    assert config.UNIVERSE == ("SPCX", "ANT")
+    assert config.STRATEGY_ID == pullback_candidate.STRATEGY_ID
