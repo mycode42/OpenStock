@@ -74,7 +74,7 @@ export function renderSmartResearchPage({ snapshot, loading, error }) {
     const history = snapshot.research?.history || [];
     const accountMode = snapshot.demo_mode ? 'DEMO' : String(snapshot.account?.mode || 'paper').toUpperCase();
     return `<main class="algo-page algo-research-page smart-research-page">
-        <header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> RESEARCH ARCHIVE</div><h1>Research</h1>${researchSwitch}</div><div class="algo-header-status"><span class="algo-demo-tag"><i></i> ${escapeHtml(accountMode)} ACCOUNT</span><a class="btn btn-secondary" href="#/algo-trader?account=smart">Smart account</a></div></header>
+        <header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> RESEARCH ARCHIVE</div><h1>Research</h1>${researchSwitch}</div><div class="algo-header-status"><span class="algo-demo-tag"><i></i> ${escapeHtml(accountMode)} ACCOUNT</span></div></header>
         ${snapshot.demo_mode ? '<section class="algo-demo-notice"><span class="algo-notice-mark">i</span><p>Example data only. Demo mode never contacts the broker or submits orders.</p></section>' : ''}
         <section class="card algo-panel"><div class="algo-section-heading"><div><span class="algo-eyebrow">ACTIVE CANDIDATE</span><h2>Rules used by Smart Mode</h2><p>Entry signals and profit exits are checked each minute from 04:00 to 20:00 ET; entry decisions use completed 5-minute bars.</p></div></div>${renderRules(settings)}</section>
         <section class="card algo-panel"><div class="algo-section-heading"><div><span class="algo-eyebrow">HISTORICAL REPLAY</span><h2>Candidate results</h2><p>Position-level replay of the no-throttle sizing choice.</p></div></div>${renderReplay(replay)}</section>

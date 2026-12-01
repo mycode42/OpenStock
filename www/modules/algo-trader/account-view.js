@@ -89,7 +89,6 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
     const html = `<main class="algo-page">
         <header class="algo-page-header">
             <div><div class="algo-breadcrumb">SYSTEMS <span>/</span> STRATEGY MONITOR</div><h1>Algo trader</h1>${renderAccountModeSwitch(mode)}</div>
-            ${isSmart ? '<a class="btn btn-secondary" href="#/algo-research?account=smart">Smart research</a>' : ''}
             <div class="algo-header-status"><span class="algo-demo-tag"><i></i> ${demoMode ? 'SIMULATED DEMO' : `ALPACA ${isSmart ? 'SMART ' : ''}PAPER`}</span><span class="${entryClass}"><i></i> ${entryStatus}</span></div>
         </header>
 

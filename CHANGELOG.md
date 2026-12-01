@@ -14,6 +14,7 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 
 - Smart uses completed five-minute bars through premarket, regular and after-hours sessions. Its paper account keeps the existing order cap, reserve and quote checks.
 - Removed the SPCX-only strategy label from Smart Research.
+- Removed the Smart Research and Smart Account shortcut buttons; account-switch tabs remain available.
 
 ## 3.5.3 - 2026-11-15
 
