@@ -7,6 +7,10 @@
 
 > **Public demo:** https://demo.openstock-trading.com/ runs the same interface on simulated data. No broker is contacted. Settings are read-only and research runs are disabled there.
 
+## Support OpenStock
+
+If OpenStock is useful to you, please consider [making a donation via PayPal](https://www.paypal.com/paypalme/andreasguerster/42). Your support helps fund ongoing development; every contribution is appreciated.
+
 > **For research and personal use only.** OpenStock is not investment advice and comes with no warranty. Orders it places are real orders on the account you configure, and they can lose money.
 
   <img width="1000" alt="Dashboard-blue" src="https://github.com/user-attachments/assets/4d3a37b2-8bd8-482d-a3d2-810677fb57c0" />

@@ -2,7 +2,8 @@ import { apiRequest } from './modules/api.js';
 import { createState, sortedStocks, indexStocks } from './modules/state.js';
 import { createCharts } from './modules/charts.js?demo-mode=1&alpaca-usd-only=1';
 import { createDashboard } from './modules/dashboard.js?title-cleanup=1&skeleton=1&demo-mode=1&alpaca-usd-only=1&silent-abort=1';
-import { createJournal } from './modules/journal.js?trade-pagination=2&title-cleanup=1&alpaca-usd-only=1&equity-periods=1&demo-trade-history=1&daily-right-align=1&equity-geometry=1&journal-loading=1';
+import { createJournal } from './modules/journal.js?trade-pagination=2&title-cleanup=1&alpaca-usd-only=1&equity-periods=1&demo-trade-history=1&daily-right-align=1&equity-geometry=1&journal-loading=1&donation-popup=1';
+import { createDonationPopup } from './modules/donation-popup.js?donation-popup=1';
 import { createAlgoTrader } from './modules/algo-trader.js?v=3.5.3&progressive-history=2&research-control=9&research-lab=3&options-api-guard=1&strategy-scorecard=2&appearance=1&optimizer-table=1&chart-range=1&coordinator-regime=1&research-page=1&demo-mode=1&split-modules=1&momentum-demo=2&life-pl=1&loading-mark=1&smart-pullback=1&smart-research=4';
 import { createSettings } from './modules/settings.js';
 import { createConfig } from './modules/config.js?v=3.5.3&demo-real=3';
@@ -14,6 +15,7 @@ let renderedPage = null;
 let lastConfigFocusHash = null;
 let stockRevision = 0;
 const stockMutationTokens = new Map();
+const donationPopup = createDonationPopup();
 function replaceStocks(next) { state.stocks = sortedStocks(next); state.stockMap = indexStocks(state.stocks); }
 function upsertStock(stock) { replaceStocks([...state.stocks.filter(item => item.id !== stock.id), stock]); }
 function removeStockFromState(id) { replaceStocks(state.stocks.filter(stock => stock.id !== id)); }
@@ -29,12 +31,12 @@ apiRequest('/demo-status').then(status => {
     if (!status?.demo_mode) return;
     document.documentElement.dataset.demo = '1';
     const banner = document.getElementById('demo-mode-banner');
-    if (!banner) return;
-    banner.hidden = false;
+    if (banner) banner.hidden = false;
+    donationPopup.showDemo();
 });
 const charts = createCharts({ request:af, historyCache:state.historyCache });
 function renderCurrentPage() { const page=pageFromHash(); showPage(page); if(page==='dashboard')dashboard.renderDashboard(); else if(page==='journal')journal.renderJournal(); else if(page==='algo-trader')algoTrader.render(); else if(page==='algo-research')algoTrader.renderResearch(); else if(page==='algo-universe')algoUniverse.render(); else if(page==='settings')settings.render(); }
-const context = { getStocks:()=>state.stocks, getStockMap:()=>state.stockMap, getTrades:()=>state.trades, getTradePagination:()=>state.tradePagination, getCapitalEvents:()=>state.capitalEvents, getAnalytics:()=>state.analytics, request:af, replaceStocks, upsertStock, removeStockFromState, beginStockMutation, isCurrentStockMutation, getStockRevision:()=>stockRevision, incrementStockRevision:()=>++stockRevision, showA, renderCurrentPage, reloadCurrentPage:()=>loadPage(pageFromHash()), pageFromHash, nav, charts, setJournalPage:page=>{state.journalPage=page;}, reloadJournal:(page=state.journalPage)=>loadPage('journal', page) };
+const context = { getStocks:()=>state.stocks, getStockMap:()=>state.stockMap, getTrades:()=>state.trades, getTradePagination:()=>state.tradePagination, getCapitalEvents:()=>state.capitalEvents, getAnalytics:()=>state.analytics, request:af, replaceStocks, upsertStock, removeStockFromState, beginStockMutation, isCurrentStockMutation, getStockRevision:()=>stockRevision, incrementStockRevision:()=>++stockRevision, showA, renderCurrentPage, reloadCurrentPage:()=>loadPage(pageFromHash()), pageFromHash, nav, charts, donationPopup, setJournalPage:page=>{state.journalPage=page;}, reloadJournal:(page=state.journalPage)=>loadPage('journal', page) };
 const dashboard = createDashboard(context);
 const journal = createJournal(context);
 const algoTrader = createAlgoTrader({ request:af, charts });

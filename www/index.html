@@ -36,7 +36,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
 <link rel="icon" type="image/png" sizes="256x256" href="favicon-256.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=3.5.3&amp;progressive-render=1&amp;equity-runs=15&amp;universe-popover=1&amp;gauge-mobile=1&amp;lab-params=1&amp;popup-title=1&amp;delivery-unknown=1&amp;research-control=1&amp;pull-refresh=1&amp;algo-account-switch=1&amp;strategy-pnl=1&amp;appearance=1&amp;optimizer-table=1&amp;quote-theme=1&amp;algo-universe=1&amp;universe-cards=1&amp;demo-mode=1&amp;chart-range-theme=2&amp;alpaca-usd-profile=1&amp;alpaca-price-yellow=2&amp;universe-chart-black=1&amp;kpi-colors=2&amp;research-lab=3&amp;slider=1&amp;config-amount-background=1&amp;toast-theme=1&amp;dashboard-card-border=1&amp;momentum-tables=2&amp;chart-focus=1&amp;demo-order-controls=1&amp;loading-mark=1&amp;active-checkbox=1&amp;journal-kpi-visuals=2&amp;smart-pullback=1&amp;smart-research=2&amp;journal-loading=1">
+<link rel="stylesheet" href="styles.css?v=3.5.3&amp;progressive-render=1&amp;equity-runs=15&amp;universe-popover=1&amp;gauge-mobile=1&amp;lab-params=1&amp;popup-title=1&amp;delivery-unknown=1&amp;research-control=1&amp;pull-refresh=1&amp;algo-account-switch=1&amp;strategy-pnl=1&amp;appearance=1&amp;optimizer-table=1&amp;quote-theme=1&amp;algo-universe=1&amp;universe-cards=1&amp;demo-mode=1&amp;chart-range-theme=2&amp;alpaca-usd-profile=1&amp;alpaca-price-yellow=2&amp;universe-chart-black=1&amp;kpi-colors=2&amp;research-lab=3&amp;slider=1&amp;config-amount-background=1&amp;toast-theme=1&amp;dashboard-card-border=1&amp;momentum-tables=2&amp;chart-focus=1&amp;demo-order-controls=1&amp;loading-mark=1&amp;active-checkbox=1&amp;journal-kpi-visuals=2&amp;smart-pullback=1&amp;smart-research=2&amp;journal-loading=1&amp;donation-popup=1">
 <link rel="stylesheet" href="themes.css?v=3.5.3&amp;appearance=16&amp;loading-mark=1&amp;journal-kpi-visuals=2&amp;journal-performance-surface=3">
 <meta name="theme-color" content="#000000">
 </head>
@@ -78,7 +78,21 @@
   document.querySelectorAll('div[id^="page-"]').forEach(function (el) { el.classList.toggle('hidden', el.id !== 'page-' + page); });
 })();
 </script>
-<script type="module" src="./app.js?v=3.5.3&amp;progressive-render=2&amp;demo-flag=1&amp;settings-return=1&amp;research-control=9&amp;pull-refresh=1&amp;strategy-scorecard=2&amp;appearance=2&amp;optimizer-table=1&amp;chart-range=1&amp;coordinator-regime=1&amp;trade-pagination=2&amp;title-cleanup=1&amp;algo-universe=1&amp;universe-cards=1&amp;research-page=1&amp;demo-mode=1&amp;alpaca-usd-profile=1&amp;demo-banner=1&amp;toast-layer=1&amp;momentum-demo=2&amp;life-pl=1&amp;demo-order-controls=1&amp;loading-mark=1&amp;silent-abort=1&amp;real-order-label=1&amp;journal-demo-trades=1&amp;journal-daily-right=1&amp;journal-equity-geometry=1&amp;smart-pullback=1&amp;smart-research=4&amp;journal-loading=1"></script>
 <div id="toast-layer" class="toast-layer" aria-live="polite"></div>
+<div id="donation-popup" class="donation-popup" hidden>
+  <div class="donation-popup-backdrop" data-donation-dismiss></div>
+  <section class="donation-popup-card" role="dialog" aria-modal="true" aria-labelledby="donation-popup-title" aria-describedby="donation-popup-message">
+    <button type="button" class="donation-popup-close" data-donation-dismiss aria-label="Close donation message">×</button>
+    <p class="donation-popup-eyebrow">OPENSTOCK · COMMUNITY SUPPORTED</p>
+    <h2 id="donation-popup-title" data-donation-title>Good luck. Have fun.</h2>
+    <p id="donation-popup-message" data-donation-message>May your research be thoughtful, your risk well managed, and your workflow a little smoother.</p>
+    <div class="donation-popup-actions">
+      <a class="donation-popup-primary" href="https://www.paypal.com/paypalme/andreasguerster/42" target="_blank" rel="noopener noreferrer">Support OpenStock on PayPal</a>
+      <button type="button" class="donation-popup-secondary" data-donation-dismiss>Maybe later</button>
+    </div>
+    <small>Every contribution is appreciated. There is no obligation to donate.</small>
+  </section>
+</div>
+<script type="module" src="./app.js?v=3.5.3&amp;progressive-render=2&amp;demo-flag=1&amp;settings-return=1&amp;research-control=9&amp;pull-refresh=1&amp;strategy-scorecard=2&amp;appearance=2&amp;optimizer-table=1&amp;chart-range=1&amp;coordinator-regime=1&amp;trade-pagination=2&amp;title-cleanup=1&amp;algo-universe=1&amp;universe-cards=1&amp;research-page=1&amp;demo-mode=1&amp;alpaca-usd-profile=1&amp;demo-banner=1&amp;toast-layer=1&amp;momentum-demo=2&amp;life-pl=1&amp;demo-order-controls=1&amp;loading-mark=1&amp;silent-abort=1&amp;real-order-label=1&amp;journal-demo-trades=1&amp;journal-daily-right=1&amp;journal-equity-geometry=1&amp;smart-pullback=1&amp;smart-research=4&amp;journal-loading=1&amp;donation-popup=1"></script>
 </body>
 </html>
