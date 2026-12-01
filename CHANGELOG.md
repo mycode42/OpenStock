@@ -9,7 +9,7 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 - Smart paper trading now scans SPCX and ANT with the same H20 pullback rules. Each ticker has its own bar history, while the account keeps one active position cycle so both names cannot size against the same cash. ANT waits for 20 completed sessions before it can form an H20 reference.
 - Smart Research shows the active rules, the stored position replay and recent per-symbol paper decisions. Demo mode supplies matching simulated account, scan and order-history data without contacting a broker.
 - The Equity account combines its equity and options strategy activity, and the Research page includes an archive of options research runs.
-- Added optional PayPal donation prompts in the demo and after every five closed winning trades in production.
+- Donation prompts now appear every six page changes in demo mode and every 24 page changes in production.
 
 ### Changed
 

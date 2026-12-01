@@ -5,7 +5,7 @@ export function createJournal(context) {
     let journalChartMode = 'equity';
     let journalPerformanceChartType = 'line';
     const openJournalSections = new Set();
-    const { charts, donationPopup } = context;
+    const { charts } = context;
     let journalData = null;
     let journalDefaultsInitialized = false;
     let journalTradePage = 1;
@@ -435,10 +435,6 @@ function renderJournal() {
     // Entry point for the Alpaca journal: analytics come from /api/alpaca/journal.
     function renderAlpacaJournal(data) {
         journalData = { analytics: data.analytics || {}, demoMode: data.demo_mode === true };
-        if (!journalData.demoMode) {
-            const wins = (journalData.analytics.trade_list || []).filter(trade => trade.is_closed === true && Number(trade.net_pnl_usd) > 0).length;
-            donationPopup?.checkWinningTrades(wins);
-        }
         if (!journalDefaultsInitialized) {
             if (journalData.demoMode) openJournalSections.add('Trades');
             journalDefaultsInitialized = true;

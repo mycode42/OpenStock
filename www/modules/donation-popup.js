@@ -1,5 +1,5 @@
-const DEMO_SESSION_KEY = 'openstock:donation-popup:demo-shown';
-const WIN_MILESTONE_KEY = 'openstock:donation-popup:last-win-milestone';
+const DEMO_PAGE_COUNT_KEY = 'openstock:donation-popup:demo-page-changes';
+const PRODUCTION_PAGE_COUNT_KEY = 'openstock:donation-popup:production-page-changes';
 
 function readStorage(name, key) {
     try { return window[name].getItem(key); } catch { return null; }
@@ -11,32 +11,27 @@ function writeStorage(name, key, value) {
 
 export function createDonationPopup() {
     const dialog = document.getElementById('donation-popup');
-    if (!dialog) return { showDemo: () => {}, checkWinningTrades: () => {} };
+    if (!dialog) return { setMode: () => {}, pageChanged: () => {} };
 
     const title = dialog.querySelector('[data-donation-title]');
     const message = dialog.querySelector('[data-donation-message]');
     const dismissButton = dialog.querySelector('.donation-popup-close');
-    const storedMilestone = Number(readStorage('localStorage', WIN_MILESTONE_KEY));
-    let lastWinMilestone = Number.isInteger(storedMilestone) && storedMilestone > 0 ? storedMilestone : 0;
-    let activeWinMilestone = null;
+    let demoMode = null;
+    let counterStorage = null;
+    let counterKey = null;
+    let pageChangeCount = 0;
     let previousFocus = null;
 
     function close() {
         if (dialog.hidden) return;
-        if (activeWinMilestone !== null) {
-            lastWinMilestone = Math.max(lastWinMilestone, activeWinMilestone);
-            writeStorage('localStorage', WIN_MILESTONE_KEY, String(lastWinMilestone));
-        }
-        activeWinMilestone = null;
         dialog.hidden = true;
         document.documentElement.classList.remove('donation-popup-open');
         previousFocus?.focus?.();
         previousFocus = null;
     }
 
-    function open(nextTitle, nextMessage, winMilestone = null) {
+    function open(nextTitle, nextMessage) {
         if (!dialog.hidden) return;
-        activeWinMilestone = winMilestone;
         title.textContent = nextTitle;
         message.textContent = nextMessage;
         previousFocus = document.activeElement;
@@ -70,26 +65,30 @@ export function createDonationPopup() {
     });
 
     return {
-        showDemo() {
-            if (readStorage('sessionStorage', DEMO_SESSION_KEY)) return;
-            window.setTimeout(() => {
-                if (!dialog.hidden) return;
-                writeStorage('sessionStorage', DEMO_SESSION_KEY, '1');
-                open(
-                    'Good luck. Have fun.',
-                    'May your research be thoughtful, your risk well managed, and your workflow a little smoother. If OpenStock helps, a small donation supports ongoing development. Every contribution is appreciated, with no obligation.'
-                );
-            }, 1200);
+        setMode(isDemoMode) {
+            const nextDemoMode = isDemoMode === true;
+            if (demoMode === nextDemoMode && counterStorage) return;
+            demoMode = nextDemoMode;
+            counterStorage = demoMode ? 'sessionStorage' : 'localStorage';
+            counterKey = demoMode ? DEMO_PAGE_COUNT_KEY : PRODUCTION_PAGE_COUNT_KEY;
+            const storedCount = Number(readStorage(counterStorage, counterKey));
+            pageChangeCount = Number.isInteger(storedCount) && storedCount >= 0 ? storedCount : 0;
         },
-        checkWinningTrades(totalWins) {
-            const count = Number(totalWins);
-            if (!Number.isFinite(count) || count < 5 || dialog.hidden === false) return;
-            const milestone = Math.floor(count / 5) * 5;
-            if (milestone <= lastWinMilestone) return;
+        pageChanged() {
+            if (demoMode === null || !dialog.hidden) return;
+            const storedCount = Number(readStorage(counterStorage, counterKey));
+            if (Number.isInteger(storedCount) && storedCount >= 0) pageChangeCount = Math.max(pageChangeCount, storedCount);
+            pageChangeCount += 1;
+            const interval = demoMode ? 6 : 24;
+            if (pageChangeCount < interval) {
+                writeStorage(counterStorage, counterKey, String(pageChangeCount));
+                return;
+            }
+            pageChangeCount = 0;
+            writeStorage(counterStorage, counterKey, '0');
             open(
-                'A small milestone. A small ask.',
-                `Your journal now shows ${milestone} closed winning trades. Good luck, have fun, and keep your decisions grounded. If OpenStock helps you stay organized, consider supporting its continued development. Every contribution is appreciated, with no obligation.`,
-                milestone
+                'Good luck. Have fun.',
+                'May your research be thoughtful, your risk well managed, and your workflow a little smoother. If OpenStock helps, a small donation supports ongoing development. Every contribution is appreciated, with no obligation.'
             );
         },
     };
