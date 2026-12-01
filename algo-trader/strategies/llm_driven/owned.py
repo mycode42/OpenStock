@@ -22,6 +22,11 @@ def owned_long_positions(positions: list[dict], state_path: Path | None = None) 
     if not path.exists():
         return []
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as connection:
+        has_owner_table = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='position_owner'"
+        ).fetchone()
+        if not has_owner_table:
+            return []
         owners = {
             str(ticker).upper()
             for (ticker,) in connection.execute("SELECT ticker FROM position_owner WHERE strategy=?", (OWNER_STRATEGY,))

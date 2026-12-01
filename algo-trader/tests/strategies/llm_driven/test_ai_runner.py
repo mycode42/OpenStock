@@ -1,7 +1,9 @@
 import json
+import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from strategies.llm_driven import ai_runner
+from strategies.llm_driven import owned as owned_positions
 from strategies.llm_driven.ai import read_latest_llm_signal_payload
 
 
@@ -15,6 +17,14 @@ def _bar(timestamp: datetime, close: float, *, volume: int = 100) -> dict:
         "v": volume,
         "vw": close - 0.05,
     }
+
+
+def test_owned_long_positions_handles_state_database_without_owner_schema(tmp_path):
+    state_path = tmp_path / "algo-state.sqlite3"
+    with sqlite3.connect(state_path):
+        pass
+
+    assert owned_positions.owned_long_positions([{"symbol": "AAPL", "qty": "10"}], state_path) == []
 
 
 def test_market_regime_context_calculates_live_price_vwap_and_momentum():
@@ -66,6 +76,7 @@ def test_run_analysis_uses_current_live_universe_and_passes_market_context(monke
     monkeypatch.setattr(ai_runner, "get_alpaca_account", lambda **_kwargs: {"equity": "100000"})
     monkeypatch.setattr(ai_runner, "get_alpaca_positions", lambda **_kwargs: [])
     monkeypatch.setattr(ai_runner, "convert_to_portfolio", lambda *_args: {"cash": 100000})
+    monkeypatch.setattr(ai_runner, "owned_long_positions", lambda _positions: [])
     monkeypatch.setattr(
         ai_runner, "_fetch_market_regime_context",
         lambda: (context, {"status": "ok", "symbols": {}}),

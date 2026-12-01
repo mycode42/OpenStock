@@ -22,6 +22,10 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 - Data-backed pages now show shimmer skeletons immediately on navigation. Configure, Algo Trader accounts, Research, and Algo Universe use page-shaped placeholders; Dashboard and Journal keep their established layouts.
 - Algo Trader loading KPI cards use Journal’s four top-border accent colors.
 
+### Fixed
+
+- Algo Trader risk reads the options share-ownership ledger for the verified account, and LLM analysis handles a state database where the ownership table has not been created yet.
+
 ## 3.5.3 - 2026-11-15
 
 ### Added

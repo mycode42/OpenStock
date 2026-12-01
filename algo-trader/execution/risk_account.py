@@ -378,7 +378,10 @@ def get_portfolio_state(
     reserve_value = sum(
         float(p.get("market_value", 0) or 0) for p in all_positions if is_cash_proxy(p.get("symbol"))
     )
-    positions_raw = [p for p in equity_stock_positions(all_positions) if not is_cash_proxy(p.get("symbol"))]
+    positions_raw = [
+        p for p in equity_stock_positions(all_positions, account_id=account.get("id"))
+        if not is_cash_proxy(p.get("symbol"))
+    ]
 
     equity = float(account.get("equity", 0))
     cash = float(account.get("cash", 0)) + reserve_value
