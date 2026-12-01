@@ -4,10 +4,11 @@ import { createCharts } from './modules/charts.js?demo-mode=1&alpaca-usd-only=1'
 import { createDashboard } from './modules/dashboard.js?title-cleanup=1&skeleton=1&demo-mode=1&alpaca-usd-only=1&silent-abort=1';
 import { createJournal } from './modules/journal.js?trade-pagination=2&title-cleanup=1&alpaca-usd-only=1&equity-periods=1&demo-trade-history=1&daily-right-align=1&equity-geometry=1&journal-loading=1&donation-popup=2';
 import { createDonationPopup } from './modules/donation-popup.js?donation-popup=3';
-import { createAlgoTrader } from './modules/algo-trader.js?v=3.5.3&progressive-history=2&research-control=9&research-lab=3&options-api-guard=1&strategy-scorecard=2&appearance=1&optimizer-table=1&chart-range=1&coordinator-regime=1&research-page=1&demo-mode=1&split-modules=1&momentum-demo=2&life-pl=1&loading-mark=1&smart-pullback=1&smart-research=4';
+import { shimmerLine } from './modules/skeletons.js?shimmer=1';
+import { createAlgoTrader } from './modules/algo-trader.js?v=3.5.3&progressive-history=2&research-control=9&research-lab=3&options-api-guard=1&strategy-scorecard=2&appearance=1&optimizer-table=1&chart-range=1&coordinator-regime=1&research-page=1&demo-mode=1&split-modules=1&momentum-demo=2&life-pl=1&loading-mark=1&smart-pullback=1&smart-research=4&page-skeleton=1&smart-cash=1';
 import { createSettings } from './modules/settings.js';
 import { createConfig } from './modules/config.js?v=3.5.3&demo-real=3';
-import { createAlgoUniverse } from './modules/algo-universe.js?cards=1&demo-mode=1';
+import { createAlgoUniverse } from './modules/algo-universe.js?cards=1&demo-mode=1&page-skeleton=1';
 
 const state = createState();
 let pageLoadId = 0;
@@ -58,20 +59,40 @@ function renderDashboardLoading() {
     container.innerHTML = '<header><h1>OpenStock</h1><p class="subtitle">Loading live prices and account data…</p></header><div class="summary dashboard-skeleton-summary" aria-hidden="true">' + Array.from({ length: 3 }, () => '<div class="summary-card dashboard-skeleton-summary-card"><i></i><b></b></div>').join('') + '</div><div class="last-update" role="status">Preparing your watchlist…</div><div class="stock-grid dashboard-skeleton-grid" aria-hidden="true">' + Array.from({ length: 3 }, () => skeletonCard).join('') + '</div>';
 }
 
+function renderConfigLoading() {
+    const container = document.getElementById('page-config');
+    container.setAttribute('aria-busy', 'true');
+    const cards = Array.from({ length: 4 }, () => `<div class="config-loading-stat">${shimmerLine('config-loading-label')}${shimmerLine('config-loading-value')}</div>`).join('');
+    const rows = Array.from({ length: 6 }, () => `<div class="config-loading-row">${shimmerLine()}${shimmerLine()}${shimmerLine()}${shimmerLine()}</div>`).join('');
+    container.innerHTML = `<header><h1>Configure</h1><p class="subtitle" role="status">Loading alert levels and account settings…</p></header>
+        <section class="config-loading-stats" aria-hidden="true">${cards}</section>
+        <section class="card config-loading-panel" aria-hidden="true"><div class="config-loading-panel-heading">${shimmerLine('config-loading-heading')}${shimmerLine('config-loading-short')}</div>${rows}</section>`;
+}
+
 function nav(hash) { const page=pageFromHash(hash); const target=page==='dashboard'?'':`#/${page}`; if(window.location.hash!==target){window.location.hash=target;return;} loadPage(page); }
 async function loadPage(page, journalPage=state.journalPage) {
     const loadId=++pageLoadId;
     const startRevision=stockRevision;
+    const routeQuery = new URLSearchParams(window.location.hash.split('?')[1] || '');
+    const requestedPage = window.location.hash.replace('#/','').split('?')[0];
+    const routeAccount = routeQuery.get('account');
+    const routeResearchMode = routeQuery.get('account') || (requestedPage === 'smart-research' ? 'smart' : null);
     if(page!=='dashboard')dashboard.stopLivePolling();
     if(page!=='algo-trader'&&page!=='algo-research')algoTrader.stopPolling();
     if(page!=='algo-universe')algoUniverse.stopPolling();
     if(page!=='config')config.stopLivePolling();
+    if(page==='algo-trader'&&routeAccount)algoTrader.setAccountModeFromRoute(routeAccount);
+    if(page==='algo-research'&&routeResearchMode)algoTrader.setResearchModeFromRoute(routeResearchMode);
     showPage(page);
     // A refresh keeps the current content until new data arrives, so saves and rearms do not blank the screen.
     if(renderedPage!==page) {
         if(page==='dashboard') renderDashboardLoading();
-        else if(page==='journal') { if(journal.hasCachedData()) journal.renderJournal(); else journal.renderLoading(); }
-        else document.getElementById('page-' + page).innerHTML='<div class="loading">Loading...</div>';
+        else if(page==='journal') journal.renderLoading();
+        else if(page==='config') renderConfigLoading();
+        else if(page==='algo-trader') algoTrader.renderLoading();
+        else if(page==='algo-research') algoTrader.renderResearchLoading();
+        else if(page==='algo-universe') algoUniverse.renderLoading();
+        else if(page!=='settings') document.getElementById('page-' + page).innerHTML='<div class="loading">Loading...</div>';
     }
     renderedPage=page;
     if(page==='settings'){
@@ -89,9 +110,10 @@ async function loadPage(page, journalPage=state.journalPage) {
     if(page==='config'){
         const [data, orders]=await Promise.all([af('/dashboard'), af('/alpaca/orders/config')]);
         if(loadId!==pageLoadId||pageFromHash()!==page)return;
-        if(!data){document.getElementById('page-config').innerHTML='<header><h1>Configure</h1></header><div class="alert-box error">Alpaca alert levels are unavailable.</div>';return;}
+        if(!data){const container=document.getElementById('page-config');container.removeAttribute('aria-busy');container.innerHTML='<header><h1>Configure</h1></header><div class="alert-box error">Alpaca alert levels are unavailable.</div>';return;}
         const query=new URLSearchParams(window.location.hash.split('?')[1]||'');
         if(query.get('stock')&&window.location.hash!==lastConfigFocusHash){ lastConfigFocusHash=window.location.hash; config.focus(query.get('stock'), query.get('level')); }
+        document.getElementById('page-config').removeAttribute('aria-busy');
         config.render(data.stocks, orders?.orders, data.retired_symbols);
         return;
     }
@@ -103,8 +125,6 @@ async function loadPage(page, journalPage=state.journalPage) {
         return;
     }
     if(page==='algo-trader'){
-        const routeAccount = new URLSearchParams(window.location.hash.split('?')[1] || '').get('account');
-        if (routeAccount) algoTrader.setAccountModeFromRoute(routeAccount);
         await algoTrader.load();
         if(loadId!==pageLoadId||pageFromHash()!==page)return;
         algoTrader.render();
@@ -112,9 +132,6 @@ async function loadPage(page, journalPage=state.journalPage) {
         return;
     }
     if(page==='algo-research'){
-        const requestedPage = window.location.hash.replace('#/','').split('?')[0];
-        const routeMode = new URLSearchParams(window.location.hash.split('?')[1] || '').get('account') || (requestedPage === 'smart-research' ? 'smart' : null);
-        if (routeMode) algoTrader.setResearchModeFromRoute(routeMode);
         await algoTrader.loadResearch();
         if(loadId!==pageLoadId||pageFromHash()!==page)return;
         algoTrader.renderResearch();

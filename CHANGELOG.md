@@ -10,6 +10,8 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 - Smart Research shows the active rules, the stored position replay and recent per-symbol paper decisions. Demo mode supplies matching simulated account, scan and order-history data without contacting a broker.
 - The Equity account combines its equity and options strategy activity, and the Research page includes an archive of options research runs.
 - Donation prompts now appear every six page changes in demo mode and every 24 page changes in production.
+- Smart now parks idle account cash in SGOV, counts its value toward strategy sizing, and sells it before entries that need additional settled cash.
+- Smart's strategy name is now simply `smart`; existing saved Smart state remains compatible.
 
 ### Changed
 
@@ -17,7 +19,8 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 - Removed the SPCX-only strategy label from Smart Research.
 - Removed the Smart Research and Smart Account shortcut buttons; account-switch tabs remain available.
 - Removed the Smart mode toggle from the Research headers.
-- Journal now shows a dashboard-style loading skeleton and reuses loaded data while refreshing on return visits.
+- Data-backed pages now show shimmer skeletons immediately on navigation. Configure, Algo Trader accounts, Research, and Algo Universe use page-shaped placeholders; Dashboard and Journal keep their established layouts.
+- Algo Trader loading KPI cards use Journal’s four top-border accent colors.
 
 ## 3.5.3 - 2026-11-15
 

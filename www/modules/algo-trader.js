@@ -1,10 +1,11 @@
 import { apiRequest } from './api.js';
-import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1';
+import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1&page-skeleton=1';
 import { renderResearchPage } from './algo-trader/research-view.js?v=3.5.3&research-control=3&loading-mark=1&combined-equity-options=1';
-import { renderSmartResearchPage } from './algo-trader/smart-research-view.js?candidate=4';
+import { renderSmartResearchPage } from './algo-trader/smart-research-view.js?candidate=4&smart-cash=1';
 import { mountResearchLab } from './algo-trader/research-lab.js?v=3.5.3&equity-runs=30';
 import { mountDataStatus } from './algo-trader/data-status.js?v=3.5.3&demo-samples=3';
-import { renderMomentumPage } from './algo-trader/momentum-view.js?v=3.5.3&momentum=4&life-pl=1&loading-mark=1';
+import { renderMomentumPage } from './algo-trader/momentum-view.js?v=3.5.3&momentum=4&life-pl=1&loading-mark=1&page-skeleton=1';
+import { shimmerLine } from './skeletons.js?shimmer=1';
 
 export function createAlgoTrader({ request, charts }) {
     const host = document.getElementById('page-algo-trader');
@@ -38,9 +39,37 @@ export function createAlgoTrader({ request, charts }) {
     const ACCOUNT_TIMEOUT_MS = 45_000;
     let activityPage = 0;
     let pollTimer = null;
+    let forceAccountSkeleton = false;
+    let forceResearchSkeleton = false;
+    let detachedResearchLab = null;
+
+    function renderResearchLoading() {
+        forceResearchSkeleton = true;
+        if (!researchHost) return;
+        const mountedLab = researchHost.querySelector('#research-lab-host');
+        if (mountedLab) detachedResearchLab = mountedLab;
+        const bars = count => Array.from({ length: count }, () => shimmerLine()).join('');
+        researchHost.setAttribute('aria-busy', 'true');
+        researchHost.renderedHtml = null;
+        researchHost.innerHTML = `<main class="algo-page algo-research-page algo-research-loading" aria-busy="true">
+            <header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> RESEARCH ARCHIVE</div><h1>Research</h1>${shimmerLine('research-skeleton-subtitle')}</div><div class="algo-header-status">${shimmerLine('research-skeleton-status')}</div></header>
+            <section class="algo-research-skeleton-overview" aria-hidden="true"><div class="research-skeleton-summary">${bars(3)}</div></section>
+            <section class="algo-research-skeleton-grid" aria-hidden="true">
+                <article class="card algo-panel research-skeleton-panel"><div class="research-skeleton-panel-heading">${shimmerLine('research-skeleton-heading')}${shimmerLine('research-skeleton-short')}</div><div class="research-skeleton-fields">${bars(6)}</div><div class="research-skeleton-actions">${shimmerLine('research-skeleton-button')}${shimmerLine('research-skeleton-button')}</div></article>
+                <article class="card algo-panel research-skeleton-panel"><div class="research-skeleton-panel-heading">${shimmerLine('research-skeleton-heading')}${shimmerLine('research-skeleton-short')}</div><div class="research-skeleton-table">${Array.from({ length: 6 }, () => `<div class="research-skeleton-row">${bars(4)}</div>`).join('')}</div></article>
+                <article class="card algo-panel research-skeleton-panel"><div class="research-skeleton-panel-heading">${shimmerLine('research-skeleton-heading')}</div><div class="research-skeleton-table">${Array.from({ length: 4 }, () => `<div class="research-skeleton-row">${bars(4)}</div>`).join('')}</div></article>
+            </section>
+        </main>`;
+    }
 
     function render() {
         if (!host) return;
+        if (forceAccountSkeleton) {
+            host.setAttribute('aria-busy', 'true');
+            host.innerHTML = renderAccountLoading({ mode: accountMode, loading: true, error: '' });
+            return;
+        }
+        host.removeAttribute('aria-busy');
         if (accountMode === 'momentum') {
             host.innerHTML = renderMomentumPage({ payload: momentum.payload, range, charts, loading: momentum.loading, error: momentum.error });
             charts.attachInteractiveLineCharts(host);
@@ -70,6 +99,11 @@ export function createAlgoTrader({ request, charts }) {
 
     function renderResearch() {
         if (!researchHost) return;
+        if (forceResearchSkeleton) {
+            if (!researchHost.querySelector('.algo-research-loading')) renderResearchLoading();
+            return;
+        }
+        researchHost.removeAttribute('aria-busy');
         if (researchMode === 'smart') {
             const mountedLab = researchHost.querySelector('#research-lab-host');
             if (['equity', 'options'].includes(mountedLab?.dataset.account)) researchLabMode = mountedLab.dataset.account;
@@ -100,7 +134,8 @@ export function createAlgoTrader({ request, charts }) {
         // The router replaces the host with its loading placeholder on navigation, so repaint when our markup is gone.
         if (researchHost.renderedHtml === view.html && researchHost.querySelector('.algo-research-page')) return;
         // The lab keeps its DOM node across the archive refresh, so typed values and the live log survive.
-        const existingLab = researchHost.querySelector('#research-lab-host');
+        const existingLab = researchHost.querySelector('#research-lab-host') || detachedResearchLab;
+        detachedResearchLab = null;
         if (['equity', 'options'].includes(existingLab?.dataset.account)) researchLabMode = existingLab.dataset.account;
         const scroll = window.scrollY;
         researchHost.innerHTML = view.html;
@@ -131,7 +166,7 @@ export function createAlgoTrader({ request, charts }) {
         loadingAccounts.delete(mode);
         if (!data) {
             if (!snapshots[mode]) errors[mode] = 'Check that OpenStock can read this paper account and its Algo Trader data.';
-            if (mode === accountMode) render();
+            if (mode === accountMode) { forceAccountSkeleton = false; render(); }
             if (mode === researchMode) renderResearch();
             return;
         }
@@ -142,7 +177,7 @@ export function createAlgoTrader({ request, charts }) {
         if (mode === 'smart' && !['smart', 'options'].includes(data.account_type)) {
             snapshots.options = null;
             errors[mode] = 'OpenStock returned Equity data for this Smart request. The running API needs the Smart Account route enabled.';
-            if (mode === accountMode) render();
+            if (mode === accountMode) { forceAccountSkeleton = false; render(); }
             if (mode === researchMode) renderResearch();
             return;
         }
@@ -150,7 +185,7 @@ export function createAlgoTrader({ request, charts }) {
         const previousError = errors[mode];
         snapshots[mode] = data;
         errors[mode] = '';
-        if (mode === accountMode) render();
+        if (mode === accountMode) { forceAccountSkeleton = false; render(); }
         // The research page reads only the research archive and the demo flag, so repaint only when those change.
         const researchChanged = !previous || previous.demo_mode !== data.demo_mode
             || JSON.stringify(previous.research) !== JSON.stringify(data.research) || previousError !== '';
@@ -194,7 +229,7 @@ export function createAlgoTrader({ request, charts }) {
         momentum.loading = false;
         if (payload) { momentum.payload = payload; momentum.error = ''; }
         else if (!momentum.payload) momentum.error = 'The momentum paper view could not be loaded.';
-        if (accountMode === 'momentum') render();
+        if (accountMode === 'momentum') { forceAccountSkeleton = false; render(); }
     }
 
     function load({ silent = false } = {}) {
@@ -205,10 +240,20 @@ export function createAlgoTrader({ request, charts }) {
     function setAccountModeFromRoute(mode) {
         const normalized = accountKey(mode);
         if (!['equity', 'smart', 'momentum'].includes(normalized)) return false;
+        const changed = normalized !== accountMode;
         accountMode = normalized;
         errors[normalized] = '';
         activityPage = 0;
+        if (changed) {
+            forceAccountSkeleton = true;
+            render();
+        }
         return true;
+    }
+
+    function renderLoading() {
+        forceAccountSkeleton = true;
+        render();
     }
 
     async function loadOptionsArchive({ silent = false } = {}) {
@@ -235,6 +280,10 @@ export function createAlgoTrader({ request, charts }) {
             loadAccount('equity', { silent }),
             loadOptionsArchive({ silent: silent && optionsArchiveLoaded }),
         ]);
+        if (researchMode === 'equity') {
+            forceResearchSkeleton = false;
+            renderResearch();
+        }
     }
 
     async function loadSmartResearch({ silent = false } = {}) {
@@ -249,6 +298,7 @@ export function createAlgoTrader({ request, charts }) {
         } else if (!smartResearch.snapshot) {
             smartResearch.error = 'Smart research data could not be loaded.';
         }
+        if (researchMode === 'smart') forceResearchSkeleton = false;
         renderResearch();
     }
 
@@ -280,6 +330,7 @@ export function createAlgoTrader({ request, charts }) {
             accountMode = mode;
             errors[mode] = '';
             activityPage = 0;
+            forceAccountSkeleton = true;
             render();
             load({ silent: Boolean(snapshots[mode]) });
         } else if (button.dataset.range) {
@@ -312,7 +363,7 @@ export function createAlgoTrader({ request, charts }) {
             if (!['equity', 'smart'].includes(mode) || mode === researchMode) return;
             researchMode = mode;
             errors[mode] = '';
-            renderResearch();
+            renderResearchLoading();
             loadResearch({ silent: mode === 'equity' ? Boolean(snapshots.equity && optionsArchiveLoaded) : Boolean(smartResearch.snapshot) });
         } else if (button.dataset.researchFilter) {
             const group = button.dataset.researchGroup;
@@ -348,9 +399,11 @@ export function createAlgoTrader({ request, charts }) {
 
     function setResearchModeFromRoute(mode) {
         if (!['equity', 'smart'].includes(mode)) return false;
+        const changed = mode !== researchMode;
         researchMode = mode;
+        if (changed) renderResearchLoading();
         return true;
     }
 
-    return { load, render, loadResearch, renderResearch, setAccountModeFromRoute, setResearchModeFromRoute, startPolling, startResearchPolling, stopPolling };
+    return { load, render, renderLoading, loadResearch, renderResearch, renderResearchLoading, setAccountModeFromRoute, setResearchModeFromRoute, startPolling, startResearchPolling, stopPolling };
 }

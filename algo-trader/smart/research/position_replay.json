@@ -1,5 +1,5 @@
 {
-  "strategy_id": "smart_pullback_candidate_v2",
+  "strategy_id": "smart",
   "status": "historical_replay",
   "selected_candidate": "confidence_sized_no_caution",
   "data_source": "OpenStock Alpaca SIP split-adjusted regular-session 5-minute SPCX bars",

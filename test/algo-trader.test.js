@@ -140,7 +140,7 @@ test('the retired options account key returns the Smart payload', async t => {
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.account_type, 'smart');
     assert.equal(res.body.account.mode, 'paper');
-    assert.deepEqual(res.body.account.active_strategies, ['smart_pullback_candidate_v2']);
+    assert.deepEqual(res.body.account.active_strategies, ['smart']);
     assert.equal(Object.hasOwn(res.body.account, 'account_id'), false);
   }
   const compactSmart = response();

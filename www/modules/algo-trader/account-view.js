@@ -1,4 +1,5 @@
 import { escapeHtml } from '../escape.js';
+import { shimmerLine } from '../skeletons.js?shimmer=1';
 import { money, signedMoney, signedPercent, dateTime, timeOnly, classForReturn, statusClass, activityIcon } from './format.js';
 import { RANGES, localTimeZone, renderChart, sparklinePath } from './equity-chart.js?life-pl=1&sparkline-1d=1';
 import { renderStrategyPerformance } from './strategies.js';
@@ -15,8 +16,21 @@ function renderAccountModeSwitch(active) {
 
 export function renderAccountLoading({ mode, loading, error }) {
     const isSmart = mode === 'smart';
-    const label = isSmart ? 'Smart' : 'Equity';
-    return `<main class="algo-page"><header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> STRATEGY MONITOR</div><h1>Algo trader</h1>${renderAccountModeSwitch(mode)}</div></header><section class="card algo-connection-card"><div class="algo-loading-mark" aria-hidden="true"><span></span><span></span><span></span></div><strong>${loading ? `Connecting to ${label} Account…` : `${label} Account data unavailable`}</strong><p>${escapeHtml(error || 'Loading the paper-account snapshot and coordinator data.')}</p><button type="button" class="btn btn-secondary" data-action="retry">Retry connection</button></section></main>`;
+    const label = isSmart ? 'Smart' : mode === 'momentum' ? 'Momentum' : 'Equity';
+    if (error) return `<main class="algo-page"><header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> STRATEGY MONITOR</div><h1>Algo trader</h1>${renderAccountModeSwitch(mode)}</div></header><section class="card algo-connection-card"><strong>${escapeHtml(label)} account unavailable</strong><p>${escapeHtml(error)}</p><button type="button" class="btn btn-secondary" data-action="retry">Retry connection</button></section></main>`;
+    const stats = Array.from({ length: 4 }, () => `<div class="algo-loading-stat">${shimmerLine('algo-loading-label')}${shimmerLine('algo-loading-value')}</div>`).join('');
+    const rows = Array.from({ length: 5 }, () => `<div class="algo-loading-row">${shimmerLine()}${shimmerLine()}${shimmerLine()}</div>`).join('');
+    const chartLines = Array.from({ length: 4 }, () => '<i></i>').join('');
+    return `<main class="algo-page algo-account-loading" aria-busy="true">
+        <header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> STRATEGY MONITOR</div><h1>Algo trader</h1>${renderAccountModeSwitch(mode)}</div><div class="algo-header-status">${shimmerLine('algo-loading-status')}</div></header>
+        <p class="sr-only" role="status">Loading ${escapeHtml(label)} account data…</p>
+        <section class="algo-loading-stats" aria-hidden="true">${stats}</section>
+        <section class="algo-loading-main-grid" aria-hidden="true">
+            <article class="card algo-panel algo-loading-panel"><div class="algo-loading-panel-heading">${shimmerLine('algo-loading-heading')}${shimmerLine('algo-loading-short')}</div><div class="algo-loading-chart">${chartLines}</div></article>
+            <article class="card algo-panel algo-loading-panel"><div class="algo-loading-panel-heading">${shimmerLine('algo-loading-heading')}</div>${rows}</article>
+        </section>
+        <article class="card algo-panel algo-loading-panel" aria-hidden="true"><div class="algo-loading-panel-heading">${shimmerLine('algo-loading-heading')}</div>${rows}</article>
+    </main>`;
 }
 
 function renderSmartRules(settings) {
@@ -47,7 +61,7 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
     const visibleActivities = activities.slice(activityStart, activityStart + ACTIVITY_PAGE_SIZE);
     const latestSnapshot = performance.latest_snapshot || history[history.length - 1];
     const historyContent = historyLoading
-        ? '<div class="algo-chart-empty" role="status">Loading equity history…</div>'
+        ? `<div class="algo-loading-chart algo-account-history-skeleton" aria-hidden="true">${Array.from({ length: 4 }, () => '<i></i>').join('')}</div>`
         : historyError
             ? '<div class="algo-chart-empty" role="status">' + escapeHtml(historyError) + ' <button type="button" class="btn btn-secondary" data-action="retry-history">Retry</button></div>'
             : renderChart(history, range, charts);

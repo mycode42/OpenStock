@@ -1,5 +1,6 @@
 import { escapeHtml } from './escape.js';
 import { formatLocalDateTime } from './formatting.js';
+import { shimmerLine } from './skeletons.js?shimmer=1';
 
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -67,6 +68,18 @@ export function createAlgoUniverse({ request, charts }) {
         charts.attachQuoteChartHovers(host);
     }
 
+    function renderLoading() {
+        if (!host) return;
+        host.setAttribute('aria-busy', 'true');
+        const summary = Array.from({ length: 4 }, () => `<div class="algo-universe-summary-card">${shimmerLine('universe-skeleton-label')}${shimmerLine('universe-skeleton-value')}</div>`).join('');
+        const cards = Array.from({ length: 8 }, () => `<article class="stock-card algo-universe-stock-card algo-universe-skeleton-card" aria-hidden="true">${shimmerLine('universe-skeleton-label')}${shimmerLine('universe-skeleton-name')}${shimmerLine('universe-skeleton-price')}${shimmerLine('universe-skeleton-quote')}${shimmerLine('universe-skeleton-quote')}</article>`).join('');
+        host.innerHTML = `<main class="algo-universe-page algo-universe-loading" aria-busy="true">
+            <header class="algo-universe-header"><div><span class="algo-universe-eyebrow">ALGO TRADER</span><h1>Current universe</h1><p class="subtitle" role="status">Loading selected symbols and quotes…</p></div>${shimmerLine('universe-skeleton-status')}</header>
+            <section class="algo-universe-summary" aria-hidden="true">${summary}</section>
+            <section class="algo-universe-card-section" aria-hidden="true"><div class="algo-universe-card-toolbar"><div><h2>Eligible symbols</h2>${shimmerLine('universe-skeleton-label')}</div>${shimmerLine('universe-skeleton-search')}</div><div class="algo-universe-stock-grid">${cards}</div></section>
+        </main>`;
+    }
+
     function render() {
         if (!host) return;
         const previousSearch = host.querySelector('#algo-universe-search');
@@ -74,12 +87,12 @@ export function createAlgoUniverse({ request, charts }) {
         const selectionStart = previousSearch?.selectionStart;
         const selectionEnd = previousSearch?.selectionEnd;
         if (!snapshot) {
-            host.innerHTML = `<main class="algo-universe-page">
-                <header class="algo-universe-header"><div><span class="algo-universe-eyebrow">ALGO TRADER</span><h1>Current universe</h1><p class="subtitle">Selected equity symbols with Alpaca quotes and interactive price history.</p></div></header>
-                ${error ? `<div class="card algo-universe-message error">${escapeHtml(error)} <button type="button" class="btn btn-sm btn-secondary" data-universe-refresh>Retry</button></div>` : '<div class="card algo-universe-message">Loading the current universe…</div>'}
-            </main>`;
+            host.removeAttribute('aria-busy');
+            if (error) host.innerHTML = `<main class="algo-universe-page"><header class="algo-universe-header"><div><span class="algo-universe-eyebrow">ALGO TRADER</span><h1>Current universe</h1><p class="subtitle">Selected equity symbols with Alpaca quotes and interactive price history.</p></div></header><div class="card algo-universe-message error">${escapeHtml(error)} <button type="button" class="btn btn-sm btn-secondary" data-universe-refresh>Retry</button></div></main>`;
+            else renderLoading();
             return;
         }
+        host.removeAttribute('aria-busy');
         const symbols = Array.isArray(snapshot.symbols) ? snapshot.symbols : [];
         const selectionDate = snapshot.selector_as_of || snapshot.selection_date;
         const demoMode = snapshot.demo_mode === true;
@@ -161,7 +174,7 @@ export function createAlgoUniverse({ request, charts }) {
         const sameMembership = membershipKey(snapshot) === membershipKey(data);
         snapshot = data;
         error = '';
-        if (sameMembership && host?.querySelector('.algo-universe-stock-grid')) updateQuotesInPlace();
+        if (sameMembership && host?.querySelector('.algo-universe-stock-grid') && !host.querySelector('.algo-universe-loading')) updateQuotesInPlace();
         else render();
     }
 
@@ -205,5 +218,5 @@ export function createAlgoUniverse({ request, charts }) {
         }
     });
 
-    return { render, startPolling, stopPolling };
+    return { render, renderLoading, startPolling, stopPolling };
 }

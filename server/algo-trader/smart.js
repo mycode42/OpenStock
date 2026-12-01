@@ -7,7 +7,7 @@ const { readCoordinatorState, safeObject } = require('./io');
 const replay = require('../../algo-trader/smart/research/position_replay.json');
 
 const SMART_SETTINGS = Object.freeze({
-    strategy: 'smart_pullback_candidate_v2',
+    strategy: 'smart',
     universe: Object.freeze(['SPCX', 'ANT']),
     bar_timeframe: '5Min',
     reference_high: 'highest high of the previous 20 completed sessions',
@@ -20,6 +20,9 @@ const SMART_SETTINGS = Object.freeze({
     minimum_cycle_deployment_pct: 30,
     maximum_cycle_deployment_pct: 90,
     cash_reserve_pct: 10,
+    cash_reserve_proxy_symbol: 'SGOV',
+    cash_reserve_max_proxy_pct: 85,
+    cash_reserve_min_trade_value_usd: 500,
     session_range_location_max_pct: 50,
     add_wait_sessions: 0,
     add_drop_from_last_buy_pct: 2,

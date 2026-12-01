@@ -260,7 +260,7 @@ function smartPayload(nowValue = new Date()) {
             submitted: false,
         },
     ];
-    const activeStrategy = 'smart_pullback_candidate_v2';
+    const activeStrategy = 'smart';
     return {
         demo_mode: true,
         account_type: 'smart',

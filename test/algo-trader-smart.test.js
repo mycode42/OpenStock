@@ -50,12 +50,12 @@ test('with no state and no snapshots the Smart payload is empty but valid', asyn
   assert.equal(payload.account.entries_paused, true);
   assert.ok(payload.account.entry_pause_reasons.includes('No Smart paper account is configured'));
   assert.ok(payload.account.entry_pause_reasons.includes('Waiting for the first completed Smart 5-minute scan'));
-  assert.deepEqual(payload.account.active_strategies, ['smart_pullback_candidate_v2']);
+  assert.deepEqual(payload.account.active_strategies, ['smart']);
   assert.equal(payload.account.universe_count, 2);
   assert.deepEqual(payload.performance.history, []);
   assert.deepEqual(payload.activity, []);
   assert.deepEqual(payload.research.history, []);
-  assert.equal(payload.strategy_research.strategy_id, 'smart_pullback_candidate_v2');
+  assert.equal(payload.strategy_research.strategy_id, 'smart');
   assert.equal(payload.strategy_research.no_post_win_size_throttle, true);
   assert.equal(payload.strategy_performance.status, 'empty');
   assert.deepEqual(payload.settings_readonly_fields, Object.keys(SMART_SETTINGS));
@@ -93,7 +93,7 @@ test('a state file with decisions and an order fills activity, research history,
   assert.equal(payload.performance.metrics.equity, 100000);
   assert.equal(payload.performance.history.length, 1);
   assert.equal(payload.strategy_performance.status, 'ready');
-  assert.equal(payload.strategy_performance.strategies[0].strategy, 'smart_pullback_candidate_v2');
+  assert.equal(payload.strategy_performance.strategies[0].strategy, 'smart');
   assert.equal(payload.activity[0].kind, 'order');
   assert.equal(payload.activity[0].status, 'submitted');
   assert.match(payload.activity[0].detail, /limit 101\.25/);
@@ -115,7 +115,7 @@ test('the Smart settings mirror the candidate and paper runner thresholds', asyn
     assert.ok(match, `${name} missing from smart/config.py`);
     return Number(match[1].replace(/_/g, ''));
   };
-  assert.equal(SMART_SETTINGS.strategy, 'smart_pullback_candidate_v2');
+  assert.equal(SMART_SETTINGS.strategy, 'smart');
   assert.equal(SMART_SETTINGS.entry_drawdown_max_pct, scalar('ENTRY_DRAWDOWN_MAX') * 100);
   assert.equal(SMART_SETTINGS.minimum_cycle_deployment_pct, scalar('MIN_CYCLE_DEPLOYMENT') * 100);
   assert.equal(SMART_SETTINGS.maximum_cycle_deployment_pct, scalar('MAX_CYCLE_DEPLOYMENT') * 100);

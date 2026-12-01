@@ -25,6 +25,7 @@ function renderRules(settings = {}) {
         ['Entry', `${Number(settings.entry_drawdown_min_pct).toFixed(1)}–${Number(settings.entry_drawdown_max_pct).toFixed(1)}% below H20, in the lower half of the session range`],
         ['Confidence', `50% at $${settings.confidence_anchor_1_price}, rising to 100% at $${settings.confidence_anchor_2_price}; values scale with H20`],
         ['Cycle budget', `${settings.minimum_cycle_deployment_pct}–${settings.maximum_cycle_deployment_pct}% of free cash, retaining a ${settings.cash_reserve_pct}% reserve`],
+        ['Cash reserve', `${settings.cash_reserve_proxy_symbol || 'SGOV'} parks idle cash above the ${settings.cash_reserve_pct}% cash floor, capped at ${settings.cash_reserve_max_proxy_pct || 85}% of equity; limit orders in regular hours`],
         ['Add rule', `At the next valid H20 signal, add when price is ${settings.add_drop_from_last_buy_pct}% below the last buy fill; no session wait`],
         ['Profit taking', `${settings.sideways_trim_fraction_pct}% at +${settings.sideways_trim_profit_pct}%; sell all at +${settings.full_exit_profit_pct}%`],
         ['After wins', settings.post_win_size_throttle ? 'Dynamic size throttle enabled' : 'No post-win size throttle'],

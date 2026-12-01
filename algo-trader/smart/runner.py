@@ -14,6 +14,9 @@ from zoneinfo import ZoneInfo
 
 from smart import config, factors, pullback_candidate as candidate
 from smart.broker import SmartAlpaca, window_start
+from market.store import SQLiteBarStore
+from portfolio.config import get_algo_execution_settings, get_cash_reserve_settings, is_cash_proxy
+from strategies.runner.cash_reserve import plan_cash_reserve, plan_entry_cash
 from runtime.atomic import atomic_write_json
 from runtime.paths import DATA_DIR
 
@@ -72,6 +75,60 @@ def _cent_up(price: float) -> float:
     return math.ceil(price * 100 - 1e-10) / 100
 
 
+def _cent_down(price: float) -> float:
+    return math.floor(price * 100 + 1e-10) / 100
+
+
+def _cash_reserve_order(
+    broker: SmartAlpaca, *, equity: float, cash: float, invested_value: float,
+    proxy_qty: int, settings: dict, now: datetime, entry_notional: float = 0.0,
+) -> tuple[dict | None, str | None]:
+    """Plan one regular-session SGOV limit order, optionally freeing entry cash."""
+    if not settings.get("enabled"):
+        return None, None
+    symbol = str(settings.get("proxy_symbol") or "SGOV").upper()
+    bid, ask = broker.bid_ask(symbol, max_age_seconds=QUOTE_MAX_AGE_SECONDS)
+    mid = (bid + ask) / 2
+    spread = (ask - bid) / mid if mid > 0 else math.inf
+    if mid <= 0 or spread > candidate.MAX_QUOTE_SPREAD_PCT / 100:
+        raise ValueError("SGOV quote spread exceeds the 1% safety limit")
+    band = float(get_algo_execution_settings()["entry_limit_band_bps"]) / 10_000
+    buy_limit = _cent_up(ask * (1 + band))
+    sell_limit = max(0.01, _cent_down(bid * (1 - band)))
+
+    if entry_notional > 0:
+        plan = plan_entry_cash(
+            equity=equity, cash=cash, entry_notional=entry_notional,
+            min_cash_pct=float(settings["reserve_pct"]), proxy_price=sell_limit,
+            proxy_qty=proxy_qty,
+        )
+        if plan["sell_qty"] <= 0:
+            return None, "SGOV cannot raise enough settled cash for this entry"
+        action, quantity = "sell", plan["sell_qty"]
+        reason = "cash reserve sale to fund a Smart entry"
+    else:
+        plan = plan_cash_reserve(
+            equity=equity, cash=cash, invested_value=invested_value,
+            proxy_price=mid, proxy_qty=proxy_qty, config=settings,
+            buy_limit_price=buy_limit, sell_limit_price=sell_limit,
+        )
+        if plan["action"] == "hold":
+            return None, None
+        action, quantity = plan["action"], plan["qty"]
+        reason = plan["reason"]
+
+    limit_price = buy_limit if action == "buy" else sell_limit
+    quantity = min(int(quantity), math.floor(candidate.MAX_ORDER_NOTIONAL_USD / limit_price))
+    if quantity <= 0:
+        return None, "cash reserve amount is below one share or the per-order cap"
+    stamp = now.astimezone(ET).strftime("%Y%m%d%H%M")
+    order = _order_for(
+        symbol, quantity, action, limit_price,
+        f"cash_reserve:{action}:{stamp}:{quantity}", extended_hours=False,
+    )
+    return order, reason
+
+
 def _calendar_time(value: object) -> time | None:
     if isinstance(value, time):
         return value.replace(tzinfo=None)
@@ -102,7 +159,8 @@ def _session_phase(local: datetime, calendar: dict | None) -> str:
     return "CLOSED"
 
 
-def _order_for(symbol: str, qty: float, side: str, limit: float, signal_key: str) -> dict:
+def _order_for(symbol: str, qty: float, side: str, limit: float, signal_key: str,
+               *, extended_hours: bool = True) -> dict:
     return {
         "symbol": symbol,
         "qty": f"{qty:.6f}".rstrip("0").rstrip("."),
@@ -110,9 +168,45 @@ def _order_for(symbol: str, qty: float, side: str, limit: float, signal_key: str
         "type": "limit",
         "limit_price": f"{_cent_up(limit):.2f}",
         "time_in_force": "day",
-        "extended_hours": True,
+        "extended_hours": extended_hours,
         "client_order_id": _client_order_id(signal_key),
     }
+
+
+def _daily_bars(
+    broker: SmartAlpaca, store: SQLiteBarStore | None, symbol: str, *, now: datetime,
+) -> list[dict]:
+    """Refresh a short tail from Alpaca and combine it with this symbol's stored history."""
+    start = window_start(now)
+    cached: list[dict] = []
+    if store is not None:
+        try:
+            cached = store.bars(
+                [symbol], feed="sip", timeframe="1Day", start=start.date().isoformat(),
+                end=now.date().isoformat(), adjustment="split",
+            ).get(symbol, [])
+        except Exception as exc:
+            LOG.warning("Smart daily history cache unavailable for %s: %s", symbol, type(exc).__name__)
+
+    fetch_start = start
+    if cached:
+        latest_cached = max(_stamp(bar) for bar in cached)
+        fetch_start = max(start, latest_cached - timedelta(days=7))
+    fetched = broker.bars(
+        symbol, start=fetch_start, timeframe="1Day", end=now, adjustment="split",
+    )
+    merged = {_stamp(bar): bar for bar in cached}
+    merged.update({_stamp(bar): bar for bar in fetched})
+    rows = [merged[stamp] for stamp in sorted(merged)]
+    if store is not None and fetched:
+        try:
+            store.write_bars(
+                {symbol: fetched}, feed="sip", timeframe="1Day", adjustment="split",
+                requested_start=fetch_start.isoformat(), requested_end=now.isoformat(),
+            )
+        except Exception as exc:
+            LOG.warning("Smart daily history cache write failed for %s: %s", symbol, type(exc).__name__)
+    return rows
 
 
 def _position_for(positions: list[dict], symbol: str) -> dict | None:
@@ -195,7 +289,8 @@ def _record_decision(state: dict, decision: dict) -> None:
 
 
 def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None = None,
-        state_path: Path = STATE_PATH, record_snapshot=None) -> dict:
+        state_path: Path = STATE_PATH, record_snapshot=None,
+        daily_store: SQLiteBarStore | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("run time must be timezone-aware")
@@ -203,7 +298,7 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
     today = local.date().isoformat()
     client = broker or SmartAlpaca()
     previous = load_state(state_path)
-    if previous.get("strategy") != config.STRATEGY_ID:
+    if previous.get("strategy") not in {config.STRATEGY_ID, *config.LEGACY_STRATEGY_IDS}:
         previous = {"decisions": []}
     state = {**previous, "strategy": config.STRATEGY_ID}
     symbol_states = state.get("symbols") if isinstance(state.get("symbols"), dict) else {}
@@ -240,6 +335,7 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
     account = client.verify_account()
     positions = client.positions()
     held_rows = []
+    reserve_rows = []
     foreign_positions = []
     for row in positions:
         try:
@@ -251,8 +347,13 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
         name = str(row.get("symbol", "")).upper()
         if name in config.UNIVERSE:
             held_rows.append(row)
+        elif is_cash_proxy(name):
+            reserve_rows.append(row)
         else:
             foreign_positions.append(name)
+    cash_proxy_qty = sum(max(0, math.floor(float(row.get("qty") or 0))) for row in reserve_rows)
+    cash_proxy_value = sum(max(0.0, float(row.get("market_value") or 0)) for row in reserve_rows)
+    cash_reserve_settings = get_cash_reserve_settings()
 
     contexts = {}
     symbol_results = {}
@@ -265,7 +366,7 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
             "error": None,
         }
         try:
-            daily_raw = client.bars(symbol, start=window_start(now), timeframe="1Day", end=now, adjustment="split")
+            daily_raw = _daily_bars(client, daily_store, symbol, now=now)
             daily_bars = _completed_daily_bars(daily_raw, now)
             intraday_raw = client.bars(
                 symbol,
@@ -311,12 +412,17 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
             "bar_age_seconds": round(context["bar_age"]) if context["bar_age"] is not None else None,
             "factor_score": context["factor_score"],
             "reference_high": context["anchor"],
+            "completed_sessions": len(highs),
+            "required_sessions": candidate.REFERENCE_SESSIONS,
             "order": None,
             "submitted": False,
             "note": context["error"],
         }
         if not context["error"] and not context["anchor"]:
-            symbol_results[symbol]["note"] = "waiting for 20 completed sessions for H20"
+            symbol_results[symbol]["note"] = (
+                f"waiting for {candidate.REFERENCE_SESSIONS} completed sessions for H20 "
+                f"({len(highs)} available)"
+            )
         elif not context["error"] and not context["fresh"]:
             symbol_results[symbol]["note"] = "no fresh completed extended-session 5-minute bar"
 
@@ -325,6 +431,7 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
         equity = float(account.get("equity") or 0)
     except (TypeError, ValueError):
         raise ValueError("Smart paper account returned invalid cash or equity")
+    free_cash = cash + cash_proxy_value
 
     pending = state.get("pending_order") if isinstance(state.get("pending_order"), dict) else None
     stored_position_state = state.get("position") if isinstance(state.get("position"), dict) else None
@@ -370,6 +477,8 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
     holdings = float(position["qty_number"]) if position else 0.0
     average_entry = float(position["average_number"]) if position else 0.0
     open_orders = client.open_orders()
+    reserve_orders_open = [order for order in open_orders if is_cash_proxy(order.get("symbol"))]
+    universe_orders_open = [order for order in open_orders if not is_cash_proxy(order.get("symbol"))]
     allocation_note = None
     if len(held_rows) > 1:
         allocation_note = "Smart holds more than one universe name; manual review required"
@@ -409,12 +518,16 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
     selected_result = symbol_results[selected_symbol]
     order_to_send = None
     order_reason = None
+    order_kind = "strategy"
+    entry_funding_waiting = False
     next_position_state = position_state
 
     if allocation_note:
         selected_result["note"] = allocation_note
-    elif open_orders or pending:
+    elif universe_orders_open or pending:
         selected_result["note"] = "an earlier Smart universe order is still open"
+    elif reserve_orders_open:
+        selected_result["note"] = "an SGOV cash reserve order is still open"
     elif position:
         context = contexts[selected_symbol]
         if not context["latest_bar"] or not context["fresh"]:
@@ -461,7 +574,7 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
                     target_fraction = candidate.target_deployment_fraction(signal.drawdown, context["factor_score"])
                     target_basis = cycle_cash * target_fraction
                     current_basis = holdings * average_entry
-                    needed = min(target_basis - current_basis, cash, candidate.MAX_ORDER_NOTIONAL_USD)
+                    needed = min(target_basis - current_basis, free_cash, candidate.MAX_ORDER_NOTIONAL_USD)
                     if needed > 0:
                         try:
                             bid, ask = client.bid_ask(selected_symbol, max_age_seconds=QUOTE_MAX_AGE_SECONDS)
@@ -496,13 +609,13 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
         for target_fraction, _, _, _, symbol, signal in sorted(entry_candidates, reverse=True):
             context = contexts[symbol]
             candidate_result = symbol_results[symbol]
-            target_basis = cash * target_fraction
+            target_basis = free_cash * target_fraction
             try:
                 bid, ask = client.bid_ask(symbol, max_age_seconds=QUOTE_MAX_AGE_SECONDS)
                 maximum_price = signal.signal_close * (1 + candidate.EXECUTION_SLIPPAGE_BPS / 10_000)
                 spread = (ask - bid) / ((ask + bid) / 2) if ask + bid > 0 else math.inf
                 buy_limit = _cent_up(ask)
-                qty = min(math.floor(min(target_basis, cash, candidate.MAX_ORDER_NOTIONAL_USD) / buy_limit),
+                qty = min(math.floor(min(target_basis, free_cash, candidate.MAX_ORDER_NOTIONAL_USD) / buy_limit),
                           math.floor(candidate.MAX_ORDER_NOTIONAL_USD / buy_limit))
                 if ask > maximum_price:
                     candidate_result["note"] = "ask moved more than 25 bp above the signal close"
@@ -522,7 +635,7 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
                 next_position_state = {
                     "symbol": symbol,
                     "anchor": context["anchor"],
-                    "cycle_start_free_cash": cash,
+                    "cycle_start_free_cash": free_cash,
                     "last_buy_price": None,
                     "last_buy_date": None,
                     "last_trade_date": None,
@@ -540,10 +653,54 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
             except (ValueError, RuntimeError) as exc:
                 candidate_result["note"] = f"buy skipped: {exc}"
 
+    if order_to_send and order_kind == "strategy" and order_to_send["side"] == "buy" and cash_reserve_settings.get("enabled"):
+        entry_notional = float(order_to_send["qty"]) * float(order_to_send["limit_price"])
+        reserve_floor = float(cash_reserve_settings["reserve_pct"]) * equity
+        if cash + 1e-8 < entry_notional + reserve_floor:
+            entry_funding_waiting = True
+            if session_phase == "REGULAR" and cash_proxy_qty > 0:
+                try:
+                    reserve_order, reserve_reason = _cash_reserve_order(
+                        client, equity=equity, cash=cash,
+                        invested_value=sum(abs(float(row.get("market_value") or 0)) for row in held_rows),
+                        proxy_qty=cash_proxy_qty, settings=cash_reserve_settings, now=now,
+                        entry_notional=entry_notional,
+                    )
+                except (ValueError, RuntimeError) as exc:
+                    reserve_order, reserve_reason = None, str(exc)
+                if reserve_order:
+                    order_to_send = reserve_order
+                    order_reason = "cash_reserve_fund_entry"
+                    order_kind = "cash_reserve"
+                    selected_result["note"] = "Selling SGOV first; the Smart entry waits for settled cash"
+                    selected_result["signal"] = order_reason
+                else:
+                    order_to_send = None
+                    selected_result["note"] = reserve_reason or "SGOV cannot fund this Smart entry"
+            else:
+                order_to_send = None
+                selected_result["note"] = "Smart entry waits for regular-session SGOV liquidity"
+
+    if (not order_to_send and not entry_funding_waiting and not open_orders and not pending
+            and not allocation_note and session_phase == "REGULAR"):
+        try:
+            reserve_order, reserve_reason = _cash_reserve_order(
+                client, equity=equity, cash=cash,
+                invested_value=sum(abs(float(row.get("market_value") or 0)) for row in held_rows),
+                proxy_qty=cash_proxy_qty, settings=cash_reserve_settings, now=now,
+            )
+        except (ValueError, RuntimeError) as exc:
+            reserve_order, reserve_reason = None, str(exc)
+        if reserve_order:
+            order_to_send = reserve_order
+            order_reason = "cash_reserve"
+            order_kind = "cash_reserve"
+            selected_result["note"] = f"SGOV cash reserve: {reserve_reason}"
+
     if not order_to_send and selected_result["note"] is None:
         selected_result["note"] = "position held; no profit target reached" if position else "no H20 pullback signal"
 
-    if order_to_send:
+    if order_to_send and order_kind == "strategy":
         selected_result["order"] = order_to_send
         selected_result["order_reason"] = order_reason
 
@@ -563,6 +720,8 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
         "average_entry": average_entry or None if position and position_symbol == selected_symbol else None,
         "equity": equity,
         "cash": cash,
+        "free_cash": free_cash,
+        "cash_proxy_value": cash_proxy_value,
         "results": symbol_results,
         "order": order_to_send,
         "submitted": False,
@@ -586,27 +745,35 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
             result["submitted"] = True
             selected_result["submitted"] = True
             result["broker_order"] = {"id": response.get("id"), "status": response.get("status")}
-            state["pending_order"] = {
-                "client_order_id": order_to_send["client_order_id"],
-                "symbol": selected_symbol,
-                "side": order_to_send["side"],
-                "limit_price": float(order_to_send["limit_price"]),
-                "trade_date": today,
-                "reason": order_reason,
-                "anchor": (next_position_state or {}).get("anchor"),
-                "cycle_start_free_cash": (next_position_state or {}).get("cycle_start_free_cash"),
-                "position_qty_before": holdings if position else 0.0,
-            }
-            if order_to_send["side"] == "buy":
-                state["position"] = next_position_state
-                position_state = next_position_state
+            if order_kind == "strategy":
+                state["pending_order"] = {
+                    "client_order_id": order_to_send["client_order_id"],
+                    "symbol": selected_symbol,
+                    "side": order_to_send["side"],
+                    "limit_price": float(order_to_send["limit_price"]),
+                    "trade_date": today,
+                    "reason": order_reason,
+                    "anchor": (next_position_state or {}).get("anchor"),
+                    "cycle_start_free_cash": (next_position_state or {}).get("cycle_start_free_cash"),
+                    "position_qty_before": holdings if position else 0.0,
+                }
+                if order_to_send["side"] == "buy":
+                    state["position"] = next_position_state
+                    position_state = next_position_state
+                decision_symbol = selected_symbol
+                decision_state = "long" if order_to_send["side"] == "buy" else "exit_pending"
+                decision_composite = selected_result["factor_score"]
+            else:
+                decision_symbol = order_to_send["symbol"]
+                decision_state = "cash"
+                decision_composite = None
             _record_decision(state, {
                 "date": today,
                 "timestamp": result["timestamp"],
-                "symbol": selected_symbol,
+                "symbol": decision_symbol,
                 "bar_timestamp": result["bars_as_of"],
-                "state": "long" if order_to_send["side"] == "buy" else "exit_pending",
-                "composite": selected_result["factor_score"],
+                "state": decision_state,
+                "composite": decision_composite,
                 "reason": order_reason,
                 "entry": selected_result.get("entry"),
                 "order": order_to_send,
@@ -624,8 +791,8 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
             symbol_state["last_factor_score"] = context["factor_score"]
             symbol_state["last_reference_high"] = context["anchor"]
             any_new_bar = any_new_bar or context["is_new_bar"]
-            if context["is_new_bar"] and not (result["submitted"] and symbol == selected_symbol):
-                if order_to_send and symbol == selected_symbol:
+            if context["is_new_bar"] and not (result["submitted"] and order_kind == "strategy" and symbol == selected_symbol):
+                if order_to_send and order_kind == "strategy" and symbol == selected_symbol:
                     continue
                 current_position_for_symbol = bool(position and position_symbol == symbol)
                 _record_decision(state, {
@@ -657,19 +824,23 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
     if record_snapshot is not None and submit and any_new_bar:
         snapshot_price = float(selected_context["latest_bar"]["c"]) if selected_context["latest_bar"] else average_entry
         snapshot_holdings = holdings if position and position_symbol == selected_symbol else 0.0
-        record_snapshot(account, snapshot_holdings, price=snapshot_price or 0.0, now=now)
+        record_snapshot(
+            account, snapshot_holdings, price=snapshot_price or 0.0, now=now,
+            cash_proxy_value=cash_proxy_value,
+        )
     return result
 
 def _snapshot_recorder(account_id: str):
     """Write the Smart account's point to the shared snapshot store under its own mode."""
     from reporting import snapshot_store
 
-    def record(account: dict, holdings: float, *, price: float, now: datetime) -> None:
+    def record(account: dict, holdings: float, *, price: float, now: datetime,
+               cash_proxy_value: float = 0.0) -> None:
         equity = float(account["equity"])
-        cash = float(account.get("cash") or 0)
+        cash = float(account.get("cash") or 0) + cash_proxy_value
         last_equity = float(account.get("last_equity") or 0)
         daily = equity - last_equity if last_equity > 0 else None
-        invested = abs(holdings * price)
+        invested = max(0.0, equity - cash)
         snapshot = {
             "date": now.astimezone(ET).strftime("%Y-%m-%d"),
             "timestamp": now.astimezone(ET).isoformat(),
@@ -698,7 +869,15 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     broker = SmartAlpaca()
     try:
-        result = run(submit=args.submit, broker=broker, record_snapshot=_snapshot_recorder(broker.account_id))
+        try:
+            daily_store = SQLiteBarStore()
+        except Exception as exc:
+            LOG.warning("Smart daily history cache unavailable: %s", type(exc).__name__)
+            daily_store = None
+        result = run(
+            submit=args.submit, broker=broker,
+            record_snapshot=_snapshot_recorder(broker.account_id), daily_store=daily_store,
+        )
     except Exception as exc:
         LOG.error("Smart run failed: %s: %s", type(exc).__name__, exc)
         return 1

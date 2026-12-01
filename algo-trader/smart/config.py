@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from strategies.multi_factor.config import DEFAULT_CONFIG as MULTI_FACTOR
 
-STRATEGY_ID = "smart_pullback_candidate_v2"
+STRATEGY_ID = "smart"
+LEGACY_STRATEGY_IDS = ("smart_pullback_candidate_v2",)
 # The fixed universe. Smart trades only these names; there is no selector.
 UNIVERSE = ("SPCX", "ANT")
 PAPER_BASE_URL = "https://paper-api.alpaca.markets/v2"

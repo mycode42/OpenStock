@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import math
 
 
-STRATEGY_ID = "smart_pullback_candidate_v2"
+STRATEGY_ID = "smart"
 REFERENCE_SESSIONS = 20
 
 # The user's illustrative $125 and $110 levels are expressed against an H20 of

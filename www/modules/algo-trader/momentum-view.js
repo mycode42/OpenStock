@@ -1,7 +1,7 @@
 import { escapeHtml } from '../escape.js';
 import { RANGES, localTimeZone, renderChart, sparklinePath } from './equity-chart.js?life-pl=1&sparkline-1d=1';
 import { activityIcon, classForReturn, dateOnly, dateTime, money, signedMoney, signedPercent, statusClass, timeOnly } from './format.js';
-import { renderAccountSwitch } from './account-view.js';
+import { renderAccountLoading, renderAccountSwitch } from './account-view.js';
 
 // The momentum paper book, laid out like the Equity and Options pages. Its strategy panel is the basket, and its
 // strategy table is the open positions. Read-only: orders come from the quarterly job.
@@ -81,10 +81,7 @@ function activityPanel(payload) {
 }
 
 export function renderMomentumPage({ payload, range = '1M', charts, loading = false, error = '' }) {
-    if (!payload) {
-        return `<main class="algo-page"><header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> STRATEGY MONITOR</div><h1>Algo trader</h1>${switchMarkup('momentum')}</div></header>
-            <section class="card algo-connection-card"><div class="algo-loading-mark" aria-hidden="true"><span></span><span></span><span></span></div><strong>${loading ? 'Loading the momentum paper account…' : 'Momentum account unavailable'}</strong><p>${escapeHtml(error || 'Checking the momentum paper account.')}</p></section></main>`;
-    }
+    if (!payload) return renderAccountLoading({ mode: 'momentum', loading, error });
     const available = payload.available === true;
     const header = `<header class="algo-page-header">
         <div><div class="algo-breadcrumb">SYSTEMS <span>/</span> STRATEGY MONITOR</div><h1>Algo trader</h1>${switchMarkup('momentum')}</div>
