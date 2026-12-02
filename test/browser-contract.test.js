@@ -52,6 +52,16 @@ test('GitHub project link appears in the footer only when demo mode is active', 
     assert.match(app, /getElementById\('demo-version-footer'\)[\s\S]*?footerLink\.hidden = false/);
 });
 
+test('Smart account chart changes bust the browser caches for the stylesheet and Algo Trader modules', () => {
+    const root = path.join(__dirname, '..', 'www');
+    const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+
+    assert.match(index, /styles\.css\?[^\"]*smart-stock-charts=3/);
+    assert.match(index, /app\.js\?[^\"]*smart-stock-charts=3/);
+    assert.match(app, /modules\/algo-trader\.js\?[^'\"]*smart-stock-charts=3/);
+});
+
 test('dashboard cards render Alpaca bid and ask values in USD', () => {
     const dashboard = fs.readFileSync(path.join(__dirname, '..', 'www', 'modules', 'dashboard.js'), 'utf8');
     assert.match(dashboard, /data-live-bid/);
