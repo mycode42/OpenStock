@@ -6,7 +6,9 @@
 
 > For research and personal use only; not investment advice. OpenStock can place orders on the Alpaca account you configure. Live trading is possible only after explicit configuration and can lose money.
 
-[Public demo](https://demo.openstock-trading.com/) uses simulated data. See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo and a local simulator.
+**[Public demo](https://demo.openstock-trading.com/) uses simulated data.**
+
+See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo and a local simulator.
 
 ## Algo Trader is the core of OpenStock
 
