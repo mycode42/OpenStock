@@ -90,10 +90,11 @@ async function readTail(filePath, size) {
 
 // ThetaData job logs are named theta-*.log. They are hidden once the history backfill is complete.
 const THETA_LOG = /^theta-/;
+const RETIRED_LOGS = new Set(['options-opening-capture.log']);
 
 async function logStatus(logDir, { hideThetaLogs = false } = {}) {
     let names = [];
-    try { names = (await fs.readdir(logDir)).filter(name => name.endsWith('.log') && !(hideThetaLogs && THETA_LOG.test(name))).sort(); }
+    try { names = (await fs.readdir(logDir)).filter(name => name.endsWith('.log') && !RETIRED_LOGS.has(name) && !(hideThetaLogs && THETA_LOG.test(name))).sort(); }
     catch (error) { if (error.code === 'ENOENT') return []; throw error; }
     const rows = [];
     for (const name of names) {

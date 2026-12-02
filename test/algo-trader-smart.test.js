@@ -79,6 +79,11 @@ test('a state file with decisions and an order fills activity, research history,
         order: { symbol: 'SPCX', side: 'buy', qty: '350', limit_price: '101.25' },
       },
     ],
+    positions: [{
+      symbol: 'SPCX', qty: 350, avg_entry_price: 101.25, current_price: 102.5,
+      market_value: 35875, unrealized_pl: 437.5, unrealized_plpc: 0.0123456,
+    }],
+    positions_as_of: '2026-11-17T20:05:00+00:00',
   }));
   writeSmartSnapshots(root, ACCOUNT_ID, [{
     date: '2026-11-17', timestamp: '2026-11-17T20:00:00+00:00', snapshot_kind: 'intraday',
@@ -92,9 +97,15 @@ test('a state file with decisions and an order fills activity, research history,
   assert.equal(payload.account.last_scan_status, 'ok');
   assert.equal(payload.performance.metrics.equity, 100000);
   assert.equal(payload.performance.history.length, 1);
+  assert.deepEqual(payload.positions, [{
+    symbol: 'SPCX', qty: 350, avg_entry_price: 101.25, current_price: 102.5,
+    market_value: 35875, unrealized_pl: 437.5, unrealized_plpc: 0.0123456,
+  }]);
+  assert.equal(payload.positions_as_of, '2026-11-17T20:05:00+00:00');
   assert.equal(payload.strategy_performance.status, 'ready');
   assert.equal(payload.strategy_performance.strategies[0].strategy, 'smart');
   assert.equal(payload.activity[0].kind, 'order');
+  assert.equal(payload.activity[0].side, 'buy');
   assert.equal(payload.activity[0].status, 'submitted');
   assert.match(payload.activity[0].detail, /limit 101\.25/);
   assert.ok(payload.activity.some(item => item.kind === 'signal' && item.status === 'flat'));
@@ -105,6 +116,30 @@ test('a state file with decisions and an order fills activity, research history,
   assert.deepEqual(compact.performance.history, []);
   assert.equal(compact.performance.latest_snapshot.equity, 100000);
   assert.equal(compact.performance.metrics.equity, 100000);
+});
+
+test('Smart activity includes orders older than the recent decision window', async t => {
+  withSmartAccount(t, ACCOUNT_ID);
+  const root = await tempRoot(t);
+  await fs.mkdir(path.join(root, 'data', 'smart'), { recursive: true });
+  const decisions = Array.from({ length: 205 }, (_, index) => {
+    const date = new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10);
+    return {
+      date,
+      timestamp: `${date}T15:00:00.000Z`,
+      state: 'flat',
+      order: index === 0 ? { symbol: 'SPCX', side: 'buy', qty: '10', limit_price: '100' } : null,
+      submitted: index === 0,
+    };
+  });
+  await fs.writeFile(path.join(root, 'data', 'smart', 'state.json'), JSON.stringify({ decisions }));
+
+  const payload = await buildSmartPayload(root, { includeHistory: false });
+  const orders = payload.activity.filter(item => item.kind === 'order');
+
+  assert.equal(orders.length, 1);
+  assert.equal(orders[0].side, 'buy');
+  assert.match(orders[0].title, /SPCX/);
 });
 
 test('the Smart settings mirror the candidate and paper runner thresholds', async () => {

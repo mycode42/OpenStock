@@ -47,6 +47,64 @@ function renderSmartRules(settings) {
     </div>`;
 }
 
+function smartBuySellActivity(items) {
+    return items.filter(item => item?.kind === 'order').filter(item => {
+        const titleSide = /\b(buy|sell)\b/i.exec(String(item.title || ''))?.[1]?.toLowerCase();
+        const side = String(item.side || titleSide || '').toLowerCase();
+        return side === 'buy' || side === 'sell';
+    }).slice().sort((a, b) => {
+        const time = value => Number.isFinite(Date.parse(value || '')) ? Date.parse(value) : 0;
+        return time(b.at) - time(a.at);
+    });
+}
+
+function renderSmartPositions(snapshot, latestSnapshot) {
+    const account = snapshot.account || {};
+    const positions = Array.isArray(snapshot.positions) ? snapshot.positions : [];
+    const hasBrokerSnapshot = Boolean(snapshot.positions_as_of) || positions.length > 0;
+    const updated = snapshot.positions_as_of || latestSnapshot?.timestamp || latestSnapshot?.date;
+    let table;
+    if (hasBrokerSnapshot) {
+        const numeric = value => value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value);
+        const rows = positions.length
+            ? positions.map(position => {
+                const unrealized = numeric(position.unrealized_pl);
+                const unrealizedPct = numeric(position.unrealized_plpc);
+                return `<tr><td class="algo-momentum-symbol">${escapeHtml(position.symbol || '—')}</td><td>${escapeHtml(String(position.qty ?? '—'))}</td><td>${escapeHtml(money(numeric(position.avg_entry_price)))}</td><td>${escapeHtml(money(numeric(position.current_price)))}</td><td>${escapeHtml(money(numeric(position.market_value)))}</td><td class="${classForReturn(unrealized)}">${escapeHtml(signedMoney(unrealized))}${unrealizedPct === null ? '' : ` <small>(${escapeHtml(signedPercent(100 * unrealizedPct))})</small>`}</td></tr>`;
+            }).join('')
+            : '<tr><td colspan="6" class="algo-momentum-empty">No open positions.</td></tr>';
+        table = `<div class="algo-momentum-table-wrap"><table class="algo-momentum-table algo-momentum-positions-table" aria-label="Smart open positions"><thead><tr><th scope="col">Symbol</th><th scope="col">Qty</th><th scope="col">Avg entry</th><th scope="col">Price</th><th scope="col">Value</th><th scope="col">Unrealized P/L</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    } else {
+        const symbolStates = account.symbol_states && typeof account.symbol_states === 'object' && !Array.isArray(account.symbol_states)
+            ? account.symbol_states : {};
+        const openSymbols = Object.entries(symbolStates)
+            .filter(([, state]) => String(state).toLowerCase() === 'long')
+            .map(([symbol]) => symbol);
+        const hasSnapshotCount = latestSnapshot?.position_count !== null
+            && latestSnapshot?.position_count !== undefined
+            && Number.isFinite(Number(latestSnapshot.position_count));
+        const positionCount = hasSnapshotCount ? Math.max(0, Number(latestSnapshot.position_count)) : openSymbols.length;
+        let rows = '<tr><td colspan="6" class="algo-momentum-empty">No open positions.</td></tr>';
+        if (positionCount > 0) {
+            const symbols = openSymbols.slice(0, positionCount);
+            rows = symbols.length
+                ? symbols.map(symbol => {
+                    const hasValue = positionCount === 1 && symbols.length === 1
+                        && latestSnapshot?.invested !== null && latestSnapshot?.invested !== undefined
+                        && Number.isFinite(Number(latestSnapshot.invested));
+                    return `<tr><td class="algo-momentum-symbol">${escapeHtml(symbol)}</td><td>—</td><td>—</td><td>—</td><td>${hasValue ? escapeHtml(money(Number(latestSnapshot.invested))) : '—'}</td><td>—</td></tr>`;
+                }).join('')
+                : '<tr><td colspan="6" class="algo-momentum-empty">Position details are unavailable in the latest snapshot.</td></tr>';
+        }
+        table = `<div class="algo-momentum-table-wrap"><table class="algo-momentum-table algo-momentum-positions-table" aria-label="Smart open positions"><thead><tr><th scope="col">Symbol</th><th scope="col">Qty</th><th scope="col">Avg entry</th><th scope="col">Price</th><th scope="col">Value</th><th scope="col">Unrealized P/L</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+    return `<section class="card algo-panel algo-positions-panel">
+        <div class="algo-section-heading"><div><span class="algo-eyebrow">POSITIONS</span><h2>Open positions</h2><p>${snapshot.demo_mode ? 'Simulated Smart holdings' : 'Smart paper holdings'} from the latest account snapshot.</p></div></div>
+        ${table}
+        ${updated ? `<small class="algo-detail-time">Snapshot ${escapeHtml(dateTime(updated))}</small>` : ''}
+    </section>`;
+}
+
 export function renderAccountPage({ mode, snapshot, settings, range, activityPage, charts, historyLoading = false, historyError = '' }) {
     const isSmart = mode === 'smart';
     const account = snapshot.account || {};
@@ -54,12 +112,16 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
     const performance = snapshot.performance || {};
     const metrics = performance.metrics || {};
     const history = performance.history || [];
-    const activities = snapshot.activity || [];
+    const sourceActivities = Array.isArray(snapshot.activity) ? snapshot.activity : [];
+    const activities = isSmart ? smartBuySellActivity(sourceActivities) : sourceActivities;
     const activityPageCount = Math.max(1, Math.ceil(activities.length / ACTIVITY_PAGE_SIZE));
     activityPage = Math.min(activityPage, activityPageCount - 1);
     const activityStart = activityPage * ACTIVITY_PAGE_SIZE;
     const visibleActivities = activities.slice(activityStart, activityStart + ACTIVITY_PAGE_SIZE);
     const latestSnapshot = performance.latest_snapshot || history[history.length - 1];
+    const hasPositionSnapshot = Array.isArray(snapshot.positions)
+        && (Boolean(snapshot.positions_as_of) || snapshot.positions.length > 0);
+    const openPositionCount = hasPositionSnapshot ? snapshot.positions.length : latestSnapshot?.position_count ?? '—';
     const historyContent = historyLoading
         ? `<div class="algo-loading-chart algo-account-history-skeleton" aria-hidden="true">${Array.from({ length: 4 }, () => '<i></i>').join('')}</div>`
         : historyError
@@ -99,6 +161,18 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
     const strategyScope = isSmart
         ? `${regimeLabel} regime · ${regimeEngineLabel} engine`
         : `${account.universe_count ?? 0} equity tickers · options sleeves included`;
+    const emptyActivityLabel = isSmart
+        ? 'No buy or sell activity yet.'
+        : 'No recent scans, signals or order journal entries are available.';
+    const activityDescription = demoMode
+        ? (isSmart ? 'Example buy and sell orders only; no orders are sent' : 'All entries shown here are simulated')
+        : (isSmart ? 'Buy and sell orders from the Smart paper account' : 'Entries are read from the Algo state and trade journal');
+    const activityRows = activities.length
+        ? `<ol class="algo-activity-list">${visibleActivities.map(item => `<li class="algo-activity-item"><span class="algo-activity-icon ${escapeHtml(item.kind)}" aria-hidden="true">${activityIcon(item.kind)}</span><div class="algo-activity-content"><div class="algo-activity-title"><strong>${escapeHtml(item.title)}</strong><time>${escapeHtml(timeOnly(item.at))}</time></div><p>${escapeHtml(item.detail || '')}</p><span class="algo-activity-tag ${statusClass(item.status)}">${escapeHtml(item.status || item.kind)}</span></div></li>`).join('')}</ol>`
+        : `<div class="algo-empty">${emptyActivityLabel}</div>`;
+    const activityPagination = activities.length
+        ? `<div class="journal-pagination algo-activity-pagination"><span>Showing ${activityStart + 1}–${Math.min(activityStart + visibleActivities.length, activities.length)} of ${activities.length} entries · ${ACTIVITY_PAGE_SIZE} per page</span>${activityPageCount > 1 ? `<div class="journal-pagination-actions"><button type="button" class="btn btn-secondary" data-activity-page="${activityPage - 1}" ${activityPage === 0 ? 'disabled' : ''} aria-label="Previous activity page">Previous</button><span>Page ${activityPage + 1} of ${activityPageCount}</span><button type="button" class="btn btn-secondary" data-activity-page="${activityPage + 1}" ${activityPage >= activityPageCount - 1 ? 'disabled' : ''} aria-label="Next activity page">Next</button></div>` : ''}</div>`
+        : '';
 
     const html = `<main class="algo-page">
         <header class="algo-page-header">
@@ -114,7 +188,7 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
             <article class="algo-kpi"><div class="algo-kpi-label">EQUITY CHANGE</div><strong class="${classForReturn(metrics.total_return_pct)}">${signedPercent(metrics.total_return_pct)}</strong><div class="algo-kpi-foot"><span class="${classForReturn(metrics.total_pnl)}">${signedMoney(metrics.total_pnl)}</span><span>since first snapshot</span></div></article>
             <article class="algo-kpi"><div class="algo-kpi-label">LATEST DAILY P&amp;L</div><strong class="${classForReturn(metrics.daily_pnl)}">${signedMoney(metrics.daily_pnl)}</strong><div class="algo-kpi-foot"><span class="${classForReturn(metrics.daily_pnl_pct)}">${signedPercent(metrics.daily_pnl_pct, 3)}</span><span>last account snapshot</span></div></article>
             <article class="algo-kpi"><div class="algo-kpi-label">MAX DRAWDOWN</div><strong class="algo-kpi-negative">${metrics.max_drawdown_pct === null ? '—' : `${metrics.max_drawdown_pct.toFixed(2)}%`}</strong><div class="algo-kpi-foot"><span>snapshot series</span><span>${historyLoading ? 'Loading history…' : history.length + ' points'}</span></div></article>
-            <article class="algo-kpi"><div class="algo-kpi-label">${isSmart ? 'OPEN POSITIONS' : 'EQUITY OPEN POSITIONS'}</div><strong>${latestSnapshot?.position_count ?? '—'}</strong><div class="algo-kpi-foot"><span>Active strategies</span><span>${account.active_strategies?.length ?? 0}</span></div></article>
+            <article class="algo-kpi"><div class="algo-kpi-label">${isSmart ? 'OPEN POSITIONS' : 'EQUITY OPEN POSITIONS'}</div><strong>${isSmart ? openPositionCount : latestSnapshot?.position_count ?? '—'}</strong><div class="algo-kpi-foot"><span>Active strategies</span><span>${account.active_strategies?.length ?? 0}</span></div></article>
         </section>
 
         <section class="algo-primary-grid">
@@ -134,15 +208,16 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
             </article>
         </section>
 
-        ${renderStrategyPerformance(snapshot.strategy_performance, false, settings, demoMode, { smart: isSmart })}
+        ${isSmart ? '' : renderStrategyPerformance(snapshot.strategy_performance, false, settings, demoMode, { smart: false })}
 
         ${demoMode ? '<section class="algo-demo-notice"><span class="algo-notice-mark">i</span><p><strong>Setup required.</strong> Connect Alpaca and the Algo Trader service to load real account history and edit strategy settings.</p></section>' : ''}
 
         <section class="algo-secondary-grid algo-secondary-grid-equity">
+            ${isSmart ? renderSmartPositions(snapshot, latestSnapshot) : ''}
             <article class="card algo-panel algo-activity-panel">
-                <div class="algo-section-heading"><div><span class="algo-eyebrow">${isSmart ? 'SMART ENGINE &amp; JOURNAL' : 'EQUITY, OPTIONS &amp; JOURNAL'}</span><h2>Latest activity</h2></div><span class="algo-feed-label"><i></i> ${demoMode ? 'SIMULATED' : 'REFRESHING'}</span></div>
-                ${activities.length ? `<ol class="algo-activity-list">${visibleActivities.map(item => `<li class="algo-activity-item"><span class="algo-activity-icon ${escapeHtml(item.kind)}" aria-hidden="true">${activityIcon(item.kind)}</span><div class="algo-activity-content"><div class="algo-activity-title"><strong>${escapeHtml(item.title)}</strong><time>${escapeHtml(timeOnly(item.at))}</time></div><p>${escapeHtml(item.detail || '')}</p><span class="algo-activity-tag ${statusClass(item.status)}">${escapeHtml(item.status || item.kind)}</span></div></li>`).join('')}</ol><div class="journal-pagination algo-activity-pagination"><span>Showing ${activityStart + 1}–${Math.min(activityStart + visibleActivities.length, activities.length)} of ${activities.length} entries · ${ACTIVITY_PAGE_SIZE} per page</span>${activityPageCount > 1 ? `<div class="journal-pagination-actions"><button type="button" class="btn btn-secondary" data-activity-page="${activityPage - 1}" ${activityPage === 0 ? 'disabled' : ''} aria-label="Previous activity page">Previous</button><span>Page ${activityPage + 1} of ${activityPageCount}</span><button type="button" class="btn btn-secondary" data-activity-page="${activityPage + 1}" ${activityPage >= activityPageCount - 1 ? 'disabled' : ''} aria-label="Next activity page">Next</button></div>` : ''}</div>` : '<div class="algo-empty">No recent scans, signals or order journal entries are available.</div>'}
-                <div class="algo-view-more"><span>${demoMode ? 'All entries shown here are simulated' : 'Entries are read from the Algo state and trade journal'}</span><span aria-hidden="true">↻</span></div>
+                <div class="algo-section-heading"><div><span class="algo-eyebrow">${isSmart ? 'ORDERS &amp; JOURNAL' : 'EQUITY, OPTIONS &amp; JOURNAL'}</span><h2>${isSmart ? 'Order history' : 'Latest activity'}</h2></div><span class="algo-feed-label"><i></i> ${demoMode ? 'SIMULATED' : isSmart ? 'PAPER' : 'REFRESHING'}</span></div>
+                ${activityRows}${activityPagination}
+                <div class="algo-view-more"><span>${activityDescription}</span><span aria-hidden="true">↻</span></div>
             </article>
         </section>
 

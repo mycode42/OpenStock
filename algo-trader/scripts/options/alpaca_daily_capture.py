@@ -87,7 +87,7 @@ def _session_close(client: OptionsPaperClient, session_date: date) -> tuple[date
 
 
 def _underlying_history(
-    client: OptionsPaperClient, symbol: str, session_date: date, *, opening: bool = False,
+    client: OptionsPaperClient, symbol: str, session_date: date,
 ) -> tuple[float, dict[date, float], dict[date, int]]:
     bars = client.stock_bars(
         symbol,
@@ -106,10 +106,6 @@ def _underlying_history(
             if volume is not None and volume >= 0:
                 volumes[day] = int(volume)
     spot = closes.pop(session_date, None)
-    if opening:
-        # The current daily bar is incomplete at the open. Use a fresh stock
-        # NBBO midpoint for the option-chain spot and retain only prior closes.
-        spot = client.underlying_price(symbol, max_age_seconds=120)
     if spot is None:
         raise RuntimeError(f"Alpaca has no completed {session_date} stock bar for {symbol}")
     return spot, closes, volumes
@@ -255,14 +251,8 @@ def capture_symbol(
     open_at: datetime,
     close_at: datetime,
     feed: str,
-    phase: str = "close",
 ) -> dict:
-    if phase not in {"open", "close"}:
-        raise ValueError("phase must be 'open' or 'close'")
-    opening = phase == "open"
-    spot, closes, equity_volumes = _underlying_history(
-        client, symbol, session_date, opening=opening,
-    )
+    spot, closes, equity_volumes = _underlying_history(client, symbol, session_date)
     contracts = client.list_contracts(
         symbol,
         expiration_date_gte=session_date.isoformat(),
@@ -277,7 +267,7 @@ def capture_symbol(
     }
     snapshots = _fetch_snapshots(client, list(symbol_by_contract), feed=feed)
     captured_at = datetime.now(ET)
-    snapshot_as_of = captured_at if opening else min(captured_at, close_at)
+    snapshot_as_of = min(captured_at, close_at)
     rows = []
     for option_symbol, contract in symbol_by_contract.items():
         raw = snapshots.get(option_symbol) or snapshots.get(option_symbol.lower()) or {}
@@ -292,7 +282,6 @@ def capture_symbol(
             _as_date(quote.get("t")) != session_date
             or quote_at < open_at.astimezone(quote_at.tzinfo)
             or quote_at > snapshot_as_of.astimezone(quote_at.tzinfo)
-            or (not opening and quote_at > close_at.astimezone(quote_at.tzinfo))
             or bid is None or ask is None or bid < 0 or ask <= 0 or ask < bid
         ):
             continue
@@ -326,28 +315,17 @@ def capture_symbol(
             f"need at least {MINIMUM_CHAIN_CONTRACTS}"
         )
 
-    previous_close = closes[max(closes)] if closes else spot
-    equity_volume_date = max(
-        (day for day in equity_volumes if day < session_date), default=None,
-    ) if opening else session_date
-    if opening:
-        prior_day = max(closes) if closes else None
-        labels = (
-            session_labels(closes).get(prior_day, ("range_bound", "normal"))
-            if prior_day else ("range_bound", "normal")
-        )
-    else:
-        closes[session_date] = spot
-        labels = session_labels(closes).get(session_date, ("range_bound", "normal"))
+    closes[session_date] = spot
+    labels = session_labels(closes).get(session_date, ("range_bound", "normal"))
     snapshot = {
         "underlying": symbol,
         "spot": spot,
-        "underlying_close": previous_close if opening else spot,
-        "equity_volume": equity_volumes.get(equity_volume_date) if equity_volume_date else None,
+        "underlying_close": spot,
+        "equity_volume": equity_volumes.get(session_date),
         "as_of": snapshot_as_of.isoformat(),
-        "snapshot_phase": "opening" if opening else "daily_close",
-        "target_time": (open_at + timedelta(minutes=5)).isoformat() if opening else snapshot_as_of.isoformat(),
-        "feed": f"alpaca_{feed}_opening" if opening else f"alpaca_{feed}_daily_close",
+        "snapshot_phase": "daily_close",
+        "target_time": snapshot_as_of.isoformat(),
+        "feed": f"alpaca_{feed}_daily_close",
         "regime": labels[0],
         "volatility_state": labels[1],
         "contracts": rows,
@@ -355,7 +333,7 @@ def capture_symbol(
 
     history_store = OptionsHistoryStore()
     database_sync = history_store.write_snapshots(
-        symbol, "alpaca_opening" if opening else "alpaca", [snapshot],
+        symbol, "alpaca", [snapshot],
         replace_source=False,
     )
     return {
@@ -389,7 +367,6 @@ def _say(message: str, log_file: Path | None = None) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Archive daily Alpaca OPRA chains for options research")
     parser.add_argument("--underlying", action="append", help="ticker to capture; repeatable")
-    parser.add_argument("--phase", choices=("open", "close"), default="close", help="opening or close-side snapshot")
     parser.add_argument(
         "--universe", choices=("portfolio", "research"), default="portfolio",
         help="configured Algo portfolio or expanded options research history universe",
@@ -429,34 +406,25 @@ def main() -> int:
                 _say(f"Alpaca options history capture skipped: {now.date()} is not a market session.", log_file)
                 return 0
             open_at, close_at = session
-            if args.phase == "open":
-                target_at = open_at + timedelta(minutes=5)
-                if now < target_at:
-                    _say(f"Alpaca opening capture skipped: wait until {target_at.isoformat()}.", log_file)
-                    return 0
-                if now > target_at + timedelta(minutes=15):
-                    _say(f"Alpaca opening capture skipped: {target_at.isoformat()} window has passed.", log_file)
-                    return 0
-            else:
-                capture_start = close_at - timedelta(minutes=15)
-                if now < capture_start:
-                    _say(
-                        f"Alpaca options history capture skipped: wait until "
-                        f"{capture_start.isoformat()} for the close-side capture window.",
-                        log_file,
-                    )
-                    return 0
+            capture_start = close_at - timedelta(minutes=15)
+            if now < capture_start:
+                _say(
+                    f"Alpaca options history capture skipped: wait until "
+                    f"{capture_start.isoformat()} for the close-side capture window.",
+                    log_file,
+                )
+                return 0
 
             results, failures = [], []
             for symbol in symbols:
                 try:
                     result = _capture_with_retries(
                         client, symbol, session_date=now.date(), open_at=open_at,
-                        close_at=close_at, feed=args.feed, phase=args.phase,
+                        close_at=close_at, feed=args.feed,
                     )
                     results.append(result)
                     _say(
-                        f"Alpaca options {args.phase} archive {symbol}: quotes={result['quote_count']} "
+                        f"Alpaca options daily-close archive {symbol}: quotes={result['quote_count']} "
                         f"OI={result['open_interest_coverage']} as_of={result['as_of']}",
                         log_file,
                     )
@@ -467,7 +435,6 @@ def main() -> int:
             summary = {
                 "session_date": now.date().isoformat(),
                 "provider": "Alpaca OPRA",
-                "phase": args.phase,
                 "captured": len(results),
                 "failed": failures,
                 "results": results,
@@ -477,7 +444,7 @@ def main() -> int:
             # The unit fails only when nothing was captured at all.
             outcome = "partial" if failures and results else "failed" if failures else "ok"
             _say(
-                f"Alpaca options {args.phase} capture {outcome} for {now.date()}: "
+                f"Alpaca options daily-close capture {outcome} for {now.date()}: "
                 f"captured {len(results)} of {len(symbols)}, failed {len(failures)}.",
                 log_file,
             )

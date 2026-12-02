@@ -2,7 +2,7 @@
 
 All notable changes to OpenStock, including the Algo Trader. Each release lists its dashboard changes and its Algo Trader changes.
 
-## Unreleased
+## 3.6.0 - 2026-12-02
 
 ### Added
 
@@ -16,6 +16,8 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 ### Changed
 
 - Smart uses completed five-minute bars through premarket, regular and after-hours sessions. Its paper account keeps the existing order cap, reserve and quote checks.
+- Smart Account shows detailed open positions and paginated buy and sell order history, without the Strategy P/L section.
+- Removed the retired options opening-capture path and hid its old log from the Research page.
 - Removed the SPCX-only strategy label from Smart Research.
 - Removed the Smart Research and Smart Account shortcut buttons; account-switch tabs remain available.
 - Removed the Smart mode toggle from the Research headers.

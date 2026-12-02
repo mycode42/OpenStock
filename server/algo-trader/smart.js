@@ -74,6 +74,7 @@ function smartActivity(decisions) {
         if (decision.order) {
             rows.push({
                 kind: 'order',
+                side: String(decision.order.side || '').toLowerCase(),
                 title: `Smart ${decision.order.side || 'order'} ${decision.order.qty || ''} ${decision.order.symbol || decision.symbol || SMART_SETTINGS.universe[0]}`.replace(/\s+/g, ' ').trim(),
                 at,
                 detail: `limit ${decision.order.limit_price ?? '—'} · ${decision.submitted ? 'submitted to paper' : 'planned'}`,
@@ -82,6 +83,22 @@ function smartActivity(decisions) {
         }
     }
     return rows.reverse();
+}
+
+function accountPositions(state) {
+    if (!Array.isArray(state?.positions)) return [];
+    return state.positions.flatMap(row => {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) return [];
+        const symbol = String(row.symbol || '').trim().toUpperCase();
+        const qty = Number(row.qty);
+        if (!symbol || !Number.isFinite(qty) || qty === 0) return [];
+        const position = { symbol, qty };
+        for (const field of ['avg_entry_price', 'current_price', 'market_value', 'unrealized_pl', 'unrealized_plpc']) {
+            const value = Number(row[field]);
+            if (row[field] !== null && row[field] !== undefined && Number.isFinite(value)) position[field] = value;
+        }
+        return [position];
+    });
 }
 
 function researchHistory(decisions) {
@@ -143,6 +160,8 @@ async function buildSmartPayload(root, { includeHistory = true } = {}) {
             active_strategies_label: 'SPCX + ANT pullback candidate',
             universe_count: SMART_SETTINGS.universe.length,
         },
+        positions: accountPositions(state),
+        positions_as_of: typeof state?.positions_as_of === 'string' ? state.positions_as_of : null,
         performance: {
             history: includeHistory ? history : [],
             latest_snapshot: history.at(-1) || null,
@@ -162,7 +181,7 @@ async function buildSmartPayload(root, { includeHistory = true } = {}) {
             known_strategies: [SMART_SETTINGS.strategy],
             fx_rate: null,
         },
-        activity: smartActivity(decisions.slice(-200)),
+        activity: smartActivity(decisions),
         research: { history: researchHistory(decisions.slice(-400)) },
         strategy_research: replay,
         settings: { ...SMART_SETTINGS, read_only: true },

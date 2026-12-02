@@ -70,6 +70,25 @@ class FakeBroker:
         return {"id": "smart-paper-order", "status": "accepted"}
 
 
+def test_submitted_run_persists_position_details_for_the_account_view(tmp_path):
+    broker = FakeBroker(position={
+        "symbol": "SPCX", "qty": "242", "avg_entry_price": "125.00",
+        "current_price": "125.00", "market_value": "30250.00",
+        "unrealized_pl": "0", "unrealized_plpc": "0",
+    })
+    state_path = tmp_path / "state.json"
+
+    result = runner.run(submit=True, now=NOW, broker=broker, state_path=state_path)
+
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state["positions"] == [{
+        "symbol": "SPCX", "qty": 242.0, "avg_entry_price": 125.0,
+        "current_price": 125.0, "market_value": 30250.0,
+        "unrealized_pl": 0.0, "unrealized_plpc": 0.0,
+    }]
+    assert state["positions_as_of"] == result["timestamp"]
+
+
 def test_runner_sizes_the_first_pullback_from_free_cash_and_only_plans_without_submit(tmp_path):
     broker = FakeBroker()
     result = runner.run(submit=False, now=NOW, broker=broker, state_path=tmp_path / "state.json")

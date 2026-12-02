@@ -222,6 +222,31 @@ def _position_for(positions: list[dict], symbol: str) -> dict | None:
     return None
 
 
+def _position_snapshot(positions: list[dict]) -> list[dict]:
+    """Keep display-safe values for the Smart account's read-only dashboard."""
+    output = []
+    for row in positions:
+        if not isinstance(row, dict):
+            continue
+        symbol = str(row.get("symbol") or "").strip().upper()
+        try:
+            quantity = float(row.get("qty") or 0)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not symbol or not math.isfinite(quantity) or quantity == 0:
+            continue
+        item = {"symbol": symbol, "qty": quantity}
+        for field in ("avg_entry_price", "current_price", "market_value", "unrealized_pl", "unrealized_plpc"):
+            try:
+                value = float(row[field])
+            except (KeyError, TypeError, ValueError, OverflowError):
+                continue
+            if math.isfinite(value):
+                item[field] = value
+        output.append(item)
+    return output
+
+
 def _reconcile_pending(state: dict, broker: SmartAlpaca, actual_position: dict | None, today: str) -> None:
     pending = state.get("pending_order")
     if not isinstance(pending, dict):
@@ -818,6 +843,8 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
         state["session_phase"] = session_phase
         state["account_equity"] = equity
         state["account_cash"] = cash
+        state["positions"] = _position_snapshot(positions)
+        state["positions_as_of"] = result["timestamp"]
         state["last_factor_score"] = selected_result["factor_score"]
         state["last_reference_high"] = selected_result["reference_high"]
         atomic_write_json(state_path, state)

@@ -25,6 +25,7 @@ function makeRoot(t, { envLine }) {
     fs.mkdirSync(logs, { recursive: true });
     fs.writeFileSync(path.join(logs, 'health.log'), 'ok line\nRuntimeError: cannot value holdings\n');
     fs.writeFileSync(path.join(logs, 'rotate.log'), 'rotated: none\n');
+    fs.writeFileSync(path.join(logs, 'options-opening-capture.log'), 'Alpaca opening capture failed: API key missing\n');
     const envPath = path.join(dir, '.env');
     fs.writeFileSync(envPath, `OTHER=1\n${envLine}\n`);
     return { root, envPath };
@@ -43,6 +44,7 @@ test('the status reports progress, the cancel action while the key is present, a
     assert.equal(JSON.stringify(status).includes(SECRET), false);
     const health = status.logs.find(log => log.name === 'health.log');
     assert.equal(health.last_error, 'RuntimeError: cannot value holdings');
+    assert.equal(status.logs.some(log => log.name === 'options-opening-capture.log'), false);
 });
 
 test('a finished backfill with the key removed is hidden; missing or incomplete history still shows', async t => {
