@@ -1,3 +1,4 @@
+<img width="1177" height="905" alt="Algo-Trader" src="https://github.com/user-attachments/assets/6270210e-c3d0-437d-802b-be3961f517dd" />
 # OpenStock
 
   <img width="1000" alt="gta-6-fan-art" src="https://github.com/user-attachments/assets/64cedc0f-13f4-4e25-9e7e-cbe5a6c7e476" />
@@ -59,12 +60,13 @@ Check the setup at any time with `curl -s http://127.0.0.1:3000/api/demo-status`
 
 ## Algo Trader
 
-  <img width="1000" alt="Equity" src="https://github.com/user-attachments/assets/aff7722f-1e91-473c-abab-958bc9ff8b33" />
+  <img width="1000" alt="Algo-Trader" src="https://github.com/user-attachments/assets/80cde4ff-1764-4528-87bf-9d53977f971a" />
 
 
 The Algo Trader includes a rule-based equity coordinator with a regime committee, separate options and momentum paper accounts, and equity and options research labs with walk-forward validation and nightly full-history simulations. Equity orders default to paper; live trading requires explicit configuration.
 
-  <img width="1000" alt="Momentum" src="https://github.com/user-attachments/assets/eb74da67-3f3b-4113-8a2a-430da68ad922" />
+  <img width="1000" alt="Algo_Trader-Momentum" src="https://github.com/user-attachments/assets/fe570118-54af-4528-8e55-e0740a35902a" />
+
 
 Requirements: Python 3.12 and Poetry 2.x (Python 3.11 and 3.13 are not supported), plus a C compiler toolchain for the optional Cython extensions.
 
