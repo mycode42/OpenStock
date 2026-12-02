@@ -1,14 +1,18 @@
 # OpenStock
 
-<img width="1000" alt="Concept artwork showing the OpenStock mobile dashboard" src="https://github.com/user-attachments/assets/64cedc0f-13f4-4e25-9e7e-cbe5a6c7e476" />
+  <img width="1000" alt="Concept artwork showing the OpenStock mobile dashboard" src="https://github.com/user-attachments/assets/64cedc0f-13f4-4e25-9e7e-cbe5a6c7e476" />
 
 **A self-hosted Alpaca dashboard, trading journal, and paper-first algorithmic trading workspace.** See the [changelog](CHANGELOG.md) for release history.
 
 > For research and personal use only; not investment advice. OpenStock can place orders on the Alpaca account you configure. Live trading is possible only after explicit configuration and can lose money.
 
 [Public demo](https://demo.openstock-trading.com/) uses simulated data. See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo and a local simulator.
+<img width="1000" alt="Dashboard-Miami" src="https://github.com/user-attachments/assets/93867d9a-0eed-4374-a3d6-571a0d969b44" />
 
 ## Algo Trader is the core of OpenStock
+
+  <img width="1000" alt="Algo-trader-momentum" src="https://github.com/user-attachments/assets/18e238b3-6aeb-4956-99d0-e3251dacd42d" />
+  <img width="1000" alt="Algo-trader-smart" src="https://github.com/user-attachments/assets/ff2aa733-315f-4210-885a-95465ccd84fa" />
 
 The Algo Trader is built into the main OpenStock application and is its primary strategy and research workspace—not a bolt-on product. Its account views, strategy activity, universe, and research tools are available from the app's main navigation.
 
@@ -20,11 +24,7 @@ The Algo Trader is built into the main OpenStock application and is its primary 
 
 These bundled screenshots show the built-in pages with simulated demo data.
 
-<img width="1000" alt="OpenStock Algo Trader account overview in demo mode" src="docs/screenshots/algo-equity.png" />
 
-<img width="1000" alt="OpenStock Algo Universe page with simulated symbols and quotes" src="docs/screenshots/algo-universe.png" />
-
-<img width="1000" alt="OpenStock interactive strategy research page in demo mode" src="docs/screenshots/research.png" />
 
 <details>
 <summary>More built-in pages: dashboard, Configure, Journal, and Settings</summary>
@@ -45,7 +45,7 @@ These bundled screenshots show the built-in pages with simulated demo data.
 
 Detailed page descriptions: [Features](docs/features.md).
 
-## Other built-in pages
+## Other pages
 
 - **Dashboard and Configure:** USD watchlist, Alpaca quotes and history, alert levels, one-shot alerts, and manual limit orders.
 - **Trading Journal:** Alpaca balances, positions and fills alongside journal trades, capital events and performance analytics.
