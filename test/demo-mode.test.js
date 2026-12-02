@@ -33,6 +33,10 @@ test('the demo Smart account supplies the H20 research layout with both universe
     assert.ok(payload.research.history.some(item => item.symbol === 'ANT' && item.reason.includes('20 completed sessions')));
     assert.ok(payload.research.history.some(item => item.symbol === 'SPCX' && item.order?.symbol === 'SPCX'));
     assert.equal(payload.performance.latest_snapshot.position_count, 1);
+    assert.ok(payload.performance.metrics.total_return_pct >= 12);
+    assert.equal(payload.performance.metrics.total_pnl,
+        payload.performance.metrics.equity - payload.performance.metrics.starting_equity);
+    assert.equal(payload.performance.history.at(-1).equity, payload.performance.metrics.equity);
 });
 
 test('the demo seed creates the watchlist, its levels and a retired level once', t => {

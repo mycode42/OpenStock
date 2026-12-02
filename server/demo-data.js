@@ -120,7 +120,7 @@ function equityHistory(account, now) {
     };
     // Closes stop before the intraday window, so the two series never overlap, as in the recorded history.
     const days = 118;
-    const annualReturn = account === 'options' ? 0.13 : account === 'momentum' ? (1.02 ** 12) - 1 : 0.20;
+    const annualReturn = account === 'options' ? 0.13 : account === 'momentum' ? (1.02 ** 12) - 1 : account === 'smart' ? 0.50 : 0.20;
     const historyDays = days + 2;
     const trend = progress => start * (1 + annualReturn) ** (progress * historyDays / 365);
     const dailyWalk = randomWalk(`${account}:close`, days, 0.006);

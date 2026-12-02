@@ -42,6 +42,16 @@ test('v1 browser modules link and shared escaping blocks markup injection', asyn
     }
 });
 
+test('GitHub project link appears in the footer only when demo mode is active', () => {
+    const root = path.join(__dirname, '..', 'www');
+    const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+
+    assert.match(index, /id="demo-version-footer" hidden[^]*href="https:\/\/github\.com\/mycode42\/OpenStock"[^]*OpenStock on GitHub/);
+    assert.match(index, /app\.js\?[^" ]*demo-footer=1/);
+    assert.match(app, /getElementById\('demo-version-footer'\)[\s\S]*?footerLink\.hidden = false/);
+});
+
 test('dashboard cards render Alpaca bid and ask values in USD', () => {
     const dashboard = fs.readFileSync(path.join(__dirname, '..', 'www', 'modules', 'dashboard.js'), 'utf8');
     assert.match(dashboard, /data-live-bid/);
