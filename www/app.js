@@ -36,6 +36,8 @@ apiRequest('/demo-status').then(status => {
     document.documentElement.dataset.demo = '1';
     const banner = document.getElementById('demo-mode-banner');
     if (banner) banner.hidden = false;
+    const footerLink = document.getElementById('demo-version-footer');
+    if (footerLink) footerLink.hidden = false;
 });
 const charts = createCharts({ request:af, historyCache:state.historyCache });
 function renderCurrentPage() { const page=pageFromHash(); showPage(page); if(page==='dashboard')dashboard.renderDashboard(); else if(page==='journal')journal.renderJournal(); else if(page==='algo-trader')algoTrader.render(); else if(page==='algo-research')algoTrader.renderResearch(); else if(page==='algo-universe')algoUniverse.render(); else if(page==='settings')settings.render(); }

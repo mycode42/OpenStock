@@ -1,21 +1,27 @@
 # Demo mode
 
-Part of the [OpenStock README](../README.md).
+OpenStock has two demo paths. Neither submits orders to Alpaca, but only the dedicated local simulator is safe for trying the full order flow.
 
-`npm run demo` starts OpenStock with a simulated paper account. The interface, the Configure page and the order flow are the same code as a real installation. Only the broker is replaced:
+## Local simulator
 
-- **Watchlist and alerts.** Six US stocks, three of them held, with price and percentage alert levels. One level has real orders switched on with a $500 budget, and one retired level shows the triggered section.
-- **Quotes.** Prices move a little around fixed reference values. They are labelled as simulated market data.
-- **Orders.** Limit orders are accepted, rest until the simulated price reaches them, and fill on the next status check. A marketable limit fills at once. Cancel works. Filled orders change the simulated positions and the journal.
-- **Journal and history.** The Journal, the stock charts and the Algo Trader pages show simulated history in USD.
-- **Smart research.** The H20 pullback page shows the two-name SPCX/ANT universe, the candidate rules and replay, plus sample per-symbol decisions. ANT is shown warming up until it has 20 completed sessions. All account, scan and order examples are simulated.
+Run:
 
-Nothing is sent to a broker. The simulator never opens a network connection, and it accepts orders only in the demo database, so a real database can never receive a simulated order.
+```sh
+npm run demo
+```
 
-Demo data lives in `data/demo/openstock.db`, separate from any real database. The first run seeds it. Delete `data/demo/` to start over.
+This starts the normal web interface against simulated quotes, account data and fills. The simulator accepts supported limit-order actions locally; it does not send broker requests. It uses a separate SQLite database at data/demo/openstock.db, leaving the configured account database untouched. Delete data/demo/ to reset the simulator.
 
-## When demo mode starts
+The demo includes watchlist alerts, journal activity and simulated Algo Trader views, including Smart SPCX/ANT examples. Research jobs that write files or depend on scheduled system services are disabled. Examples, quotes, orders and results are not live market or account data.
 
-Demo mode is on whenever `ALPACA_MANUAL_API_KEY` or `ALPACA_MANUAL_API_SECRET` is empty. `npm run demo` also sets up the demo database. `npm start` without keys runs in demo mode too, but then it uses your own database and it refuses orders. Run `npm run demo` to try orders.
+## Starting the app without Alpaca credentials
 
-The application reports the missing setup through `GET /api/demo-status`.
+If either manual Alpaca credential is missing, npm start also enters a no-credentials demo mode. Unlike npm run demo, this path uses the configured DATABASE_PATH and refuses simulated order placement. Use npm run demo when you want a disposable database and to exercise the local simulated order flow.
+
+Check the current mode and missing setup through GET /api/demo-status.
+
+## Hosted demo
+
+The public demo runs with simulated data. Its operator may disable changes or research actions; it is not a private account and must not be used for credentials or real account data. Use the local simulator above for development and order-flow testing.
+
+---

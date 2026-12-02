@@ -1,30 +1,37 @@
 # Architecture and development
 
-Part of the [OpenStock README](../README.md). Production setup is in [DEPLOY.md](../DEPLOY.md).
+The repository contains a Node.js web app and an optional Python Algo Trader subtree. Deployment guidance is in [DEPLOY.md](../DEPLOY.md); the user-facing setup is in the [README](../README.md).
 
-## Layout
+## Components
 
-```
-server.js                 HTTP app setup (loopback only) and demo-mode detection
-server/routes/            Route handlers
-server/algo-trader/       Algo Trader data readers, settings, and payload builders
-server/demo-data.js       Simulated data for demo mode
-lib/                      Quote service, monitor, analytics, history backfill, broker clients
-database/                 SQLite access; migrations/ is append-only once applied
-scripts/                  monitor, history backfill, equity snapshot and rebuild tools
-www/                      Browser UI as native ES modules; www/app.js is the bootstrap
-test/                     node:test suites, one per module
-algo-trader/              Algo Trader subtree (Python); see its README
-```
+| Path | Responsibility |
+|---|---|
+| server.js, server/routes/ | Express 5 application, route registration, demo-mode selection and loopback listener. |
+| lib/ | Alpaca clients, quotes, monitoring, order guards, analytics and chart-history work. |
+| database/ | SQLite access and ordered migrations. Applied migrations are append-only. |
+| scripts/ | One-shot monitor, demo launcher, migration and maintenance utilities. |
+| www/ | Browser UI as native JavaScript modules; www/app.js boots page routing. |
+| server/algo-trader/ | Node-side readers and response builders for Algo Trader state. |
+| algo-trader/ | Separate Python strategy services, research, settings and scheduled jobs. |
+| test/ | Node built-in test-runner suites using temporary databases and mocked providers. |
 
-Server construction is separate from listening: `createApp()` in `server.js` builds the app, so route tests run against temporary SQLite files and mocked providers. Database startup applies ordered, transactional migrations from `database/migrations/` and records them in `schema_migrations`.
+The Node service serves the browser UI and API, and runs the configured dashboard monitor cycle. It uses one SQLite database for watchlist, journal and application state. Demo mode is selected when the manual Alpaca credentials are missing; npm run demo explicitly selects the isolated simulator database and fake broker.
+
+The Algo Trader Python processes are separate user services/timers. They use their own files and data under algo-trader/data; the Node routes expose selected account, research and history information to the UI. Equity and its options sleeve share an Alpaca account. Smart and Momentum are independent paper accounts.
+
+## Security boundaries
+
+The HTTP listener binds to 127.0.0.1. There is no app-level user login, so remote access must be restricted by the network or an authenticated proxy. Mutating API requests require a same-origin Origin header. Live order actions additionally require explicit live authorization and the configured order token. See [Configuration](configuration.md) and [API](api.md).
 
 ## Development
 
-```bash
-npm test          # full test suite
-npm run check     # syntax check and PWA asset consistency
-npm run audit:prod
+Node.js 22 or newer is required. Install dependencies with npm ci. For code changes, run:
+
+```sh
+npm test
+npm run check
 ```
 
-Tests use isolated temporary databases and mocked provider calls. They never open the live database.
+The Algo Trader has a separate Python 3.12/Poetry test and setup workflow. See its [setup guide](../algo-trader/docs/setup.md).
+
+---

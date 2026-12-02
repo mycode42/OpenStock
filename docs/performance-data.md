@@ -1,10 +1,15 @@
 # Performance data model
 
-Part of the [OpenStock README](../README.md).
+OpenStock distinguishes account value, strategy-sleeve value and external capital movements so that deposits are not mistaken for investment returns.
 
-- `trades` records one position lot. An open trade has no close date; a completed trade keeps entry and exit prices, fees, currency and EUR conversion rates.
-- `capital_events` never count as P/L.
-- `alpaca_equity_snapshots` holds the manual Alpaca account every five minutes, like the Algo and options accounts. The Journal equity curve uses these points from the first snapshot on, and Alpaca's daily history for the days before.
-- `equity_snapshots` are captured by the monitor and by state-changing journal operations, so equity curves and drawdown do not depend on today's prices.
-- Analytics GET requests are read-only.
-- Annualized return and estimated yearly profit need at least 30 calendar days since initial capital. Volatility and Sharpe need 30 equity observations.
+- Journal trades record entries, exits and fees. Open trades have no close date; realized-trade analytics use completed records.
+- Capital events (initial capital, deposits, withdrawals and financing) are tracked separately from trading P/L.
+- The manual Alpaca account's equity snapshots support its account curve; Alpaca daily history supplies older points when available.
+- The Algo Trader Equity snapshots describe the whole shared Equity/Options Alpaca account. The Options family also keeps a separate sleeve ledger and performance series; it is not a second Alpaca account.
+- Smart and Momentum histories belong to their own paper accounts and are separate from Equity and the manual account.
+- Snapshot and fill ingestion is idempotent where broker identifiers are available. Analytics GET requests do not write trading state.
+- Annualized-return and estimated-yearly-profit figures require at least 30 calendar days since initial capital. Volatility and Sharpe require at least 30 equity observations; otherwise the UI reports insufficient data.
+
+See [Features](features.md) for the account views and [Configuration](configuration.md) for account separation.
+
+---

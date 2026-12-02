@@ -56,6 +56,8 @@ function routeHandlers(root) {
 function response() {
   return {
     statusCode: 200,
+    headers: {},
+    set(name, value) { this.headers[name] = value; return this; },
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; },
   };
@@ -117,6 +119,33 @@ async function writeCoordinatorState(root, marketState, portfolio) {
     db.close();
   }
 }
+
+test('Smart stock history accepts configured Smart symbols outside the regular universe', async t => {
+  const root = await fixture(t);
+  await writeCoordinatorState(root, 'REGULAR', { account_id: 'test-account', universe: { tickers: [] } });
+  const previousKey = process.env.ALPACA_EQUITY_API_KEY;
+  const previousSecret = process.env.ALPACA_EQUITY_API_SECRET;
+  delete process.env.ALPACA_EQUITY_API_KEY;
+  delete process.env.ALPACA_EQUITY_API_SECRET;
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.ALPACA_EQUITY_API_KEY;
+    else process.env.ALPACA_EQUITY_API_KEY = previousKey;
+    if (previousSecret === undefined) delete process.env.ALPACA_EQUITY_API_SECRET;
+    else process.env.ALPACA_EQUITY_API_SECRET = previousSecret;
+  });
+  const handlers = routeHandlers(root);
+
+  for (const symbol of ['SPCX', 'ANT']) {
+    const res = response();
+    await handlers['GET /api/algo-trader/universe/:symbol/history']({ params: { symbol }, query: { range: '1mo' } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body.points, []);
+    assert.equal(res.headers['Cache-Control'], 'no-store');
+  }
+  const unknown = response();
+  await handlers['GET /api/algo-trader/universe/:symbol/history']({ params: { symbol: 'UNKNOWN' }, query: { range: '1mo' } }, unknown);
+  assert.equal(unknown.statusCode, 404);
+});
 
 test('the retired options account key returns the Smart payload', async t => {
   const root = await fixture(t);

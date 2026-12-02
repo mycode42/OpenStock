@@ -24,6 +24,8 @@ const HISTORY_RANGES = Object.freeze({
     '5y': { duration: 1826 * 24 * 60 * 60_000, points: 96, drift: 0.62, volatility: 0.19 },
 });
 
+const SMART_STOCK_BASES = Object.freeze({ SPCX: 135.30, ANT: 29.50 });
+
 function seed(value) {
     return [...String(value)].reduce((sum, character) => ((sum * 31) + character.charCodeAt(0)) % 997, 17);
 }
@@ -94,12 +96,14 @@ function universePayload(nowValue = new Date()) {
 }
 
 function universeHistory(symbol, range, nowValue = new Date()) {
-    const item = UNIVERSE.find(row => row.symbol === String(symbol).toUpperCase());
-    if (!item || !HISTORY_RANGES[range]) return null;
+    const normalizedSymbol = String(symbol).toUpperCase();
+    const item = UNIVERSE.find(row => row.symbol === normalizedSymbol);
+    const base = item ? basePrice(item.symbol) : SMART_STOCK_BASES[normalizedSymbol];
+    if (base === undefined || !HISTORY_RANGES[range]) return null;
     const now = date(nowValue);
     // Real history from the demo replay, the same chart the dashboard shows for this name.
-    const replayed = universeReplay(item.symbol, range, now.getTime());
-    const points = replayed || series(basePrice(item.symbol), item.symbol, range, now, 'price')
+    const replayed = universeReplay(normalizedSymbol, range, now.getTime());
+    const points = replayed || series(base, normalizedSymbol, range, now, 'price')
         .map(({ price, recorded_at }) => ({ price, recorded_at }));
     return { demo_mode: true, points, start_at: points[0].recorded_at, end_at: points[points.length - 1].recorded_at, observed_at: now.toISOString(), stale: false };
 }
@@ -120,7 +124,7 @@ function equityHistory(account, now) {
     };
     // Closes stop before the intraday window, so the two series never overlap, as in the recorded history.
     const days = 118;
-    const annualReturn = account === 'options' ? 0.13 : account === 'momentum' ? (1.02 ** 12) - 1 : 0.20;
+    const annualReturn = account === 'options' ? 0.13 : account === 'momentum' ? (1.02 ** 12) - 1 : account === 'smart' ? 0.50 : 0.20;
     const historyDays = days + 2;
     const trend = progress => start * (1 + annualReturn) ** (progress * historyDays / 365);
     const dailyWalk = randomWalk(`${account}:close`, days, 0.006);

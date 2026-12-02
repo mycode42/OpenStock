@@ -6,7 +6,7 @@ export const RANGES = ['1D', '1W', '1M', '3M', 'ALL'];
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
-const RANGE_SPAN_MS = { '1W': 7 * DAY_MS, '1M': 31 * DAY_MS, '3M': 92 * DAY_MS };
+const RANGE_SPAN_MS = { '1D': DAY_MS, '1W': 7 * DAY_MS, '1M': 31 * DAY_MS, '3M': 92 * DAY_MS };
 const WIDTH = 800;
 const HEIGHT = 270;
 const LEFT = 74;
@@ -172,6 +172,77 @@ export function renderChart(history, range, charts) {
         smooth: range === '1W',
         hoverPoints,
         ariaLabel: `Algo paper account equity history for ${range}`,
+    });
+}
+
+export function stockChartPoints(history, range = '1M') {
+    const points = Array.isArray(history?.points) ? history.points.filter(point => {
+        return numberOrNull(point.price) !== null
+            && Number(point.price) > 0
+            && Number.isFinite(Date.parse(point.recorded_at || ''));
+    }).sort((left, right) => Date.parse(left.recorded_at) - Date.parse(right.recorded_at)) : [];
+    const span = RANGE_SPAN_MS[range];
+    if (!span || range === 'ALL' || points.length === 0) return points;
+    const start = Date.parse(points[points.length - 1].recorded_at) - span;
+    return points.filter(point => Date.parse(point.recorded_at) >= start);
+}
+
+export function renderStockChart(symbol, history, range, charts) {
+    const points = stockChartPoints(history, range);
+    const safeSymbol = String(symbol || '').toUpperCase();
+    const empty = `<div class="algo-chart-empty algo-stock-chart-empty">${escapeHtml(safeSymbol)} price history is unavailable.</div>`;
+    if (points.length < 2) return empty;
+
+    const width = 800;
+    const height = 220;
+    const left = 74;
+    const right = 784;
+    const top = 18;
+    const bottom = 170;
+    const values = points.map(point => Number(point.price));
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    const padding = Math.max((high - low) * 0.16, Math.max(Math.abs(high), 1) * 0.001);
+    const min = low - padding;
+    const max = high + padding;
+    const coords = points.map((point, index) => ({
+        x: left + (right - left) * index / (points.length - 1),
+        y: bottom - ((Number(point.price) - min) / (max - min || 1)) * (bottom - top),
+        value: Number(point.price),
+        time: Date.parse(point.recorded_at),
+    }));
+    const grid = [0, 1, 2, 3].map(index => {
+        const y = top + (bottom - top) * index / 3;
+        const value = max - (max - min) * index / 3;
+        return `<line class="algo-chart-grid" x1="${left}" y1="${y}" x2="${right}" y2="${y}"/><text class="algo-chart-y-label" x="${left - 12}" y="${y + 4}" text-anchor="end">${escapeHtml(money(value))}</text>`;
+    }).join('');
+    const labelIndexes = [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])];
+    const labels = labelIndexes.map(index => {
+        const point = points[index];
+        const x = coords[index].x;
+        const anchor = index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle';
+        const label = (range === '1D' ? localHour : localDay).format(new Date(point.recorded_at));
+        return `<text class="algo-chart-x-label" x="${x.toFixed(1)}" y="202" text-anchor="${anchor}">${escapeHtml(label)}</text>`;
+    }).join('');
+    const linePoints = coords.map(point => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ');
+    const firstPrice = values[0];
+    const hoverPoints = coords.map((point, index) => ({
+        x: point.x,
+        y: point.y,
+        primary: dateTime(points[index].recorded_at),
+        secondary: '',
+        price: money(point.value),
+        change: firstPrice > 0 ? (point.value / firstPrice - 1) * 100 : null,
+    }));
+    return charts.interactiveChartSvg({
+        className: `algo-performance-chart algo-stock-chart algo-stock-chart-${safeSymbol.toLowerCase()}`,
+        width,
+        height,
+        grid: `${grid}${labels}`,
+        lineClass: `algo-stock-chart-line algo-stock-chart-line-${safeSymbol.toLowerCase()}`,
+        linePoints,
+        hoverPoints,
+        ariaLabel: `${safeSymbol} stock price history for ${range}`,
     });
 }
 

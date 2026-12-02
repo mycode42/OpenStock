@@ -1,6 +1,6 @@
 # Frozen trading policy
 
-This is the approved state of the trading gates. It is immutable: a gate is added, removed, or changed only with an explicit approval, recorded here and in the commit.
+This is the approved state of the trading gates. It is immutable: a gate is added, removed, or changed only with an explicit approval, recorded here and in the commit. The dated entries below are an approval history, not a claim that every older strategy description is still active; the latest applicable decision and current configuration/code take precedence. For the current account and feature overview, see [Features](features.md) and [CHANGELOG](../CHANGELOG.md).
 
 Enforcement: `algo-trader/tests/policy/test_gate_freeze.py` extracts every rejection and suppression message from the Algo code and the OpenStock order library, and compares them with `algo-trader/tests/policy/frozen_gates.json`. Any new or changed message fails the Algo test suite until the snapshot and this document are updated together.
 
@@ -47,7 +47,7 @@ These are the rules that still reject or suppress, grouped. The exact messages a
 
 - **2026-11-18, options research uses the live equity signals.** Approved by Andreas in chat. Every save of the equity state records its scan in the options history database (`equity_scan`, `options/research/equity_signals.py`). Options research reads the signals the live overlay would have traded on at each point in time, with the same gates: a fresh scan within 900 seconds, status ok, and entries not paused. Equity and options research run in one process (`research.nightly`), equity first. The history rows that had no equity signals are not backfilled; overlay research results from before this change are not valid.
 
-- **2026-11-18, Smart factor sleeve.** Approved by Andreas in chat. Smart is a standalone paper sleeve on its own account (`ALPACA_SMART_*`, paper only). It trades one fixed name, SPCX, with one strategy, `smart_factor`. The strategy scores the name on its own history: the multi-factor price and volume factors (same lookbacks and weights as `strategies/multi_factor/config.py`), each as a percentile of its trailing values, combined into a weighted composite. It holds long above 0.60 and leaves below 0.40, with a 90% target weight. Orders are day limits 25 bp through the quote, each capped at $100,000, and at most one per day. It runs from `smart.timer` at 15:50 New York time (`smart/`). Value and quality factors are not used, because a new listing has no fundamentals history. The strategy is long-only; there is no short side.
+- **2026-11-18, Smart factor sleeve (superseded 2026-12-01).** The historical single-symbol SPCX factor strategy description was replaced by the current H20 pullback strategy on SPCX and ANT. See the newer Smart approvals above and [release 3.6.0](../CHANGELOG.md).
 - **2026-11-18, options research merged into equity research.** Approved by Andreas in chat. The nightly `equity-research` unit runs the options research step after the equity steps. The separate options research timer and the options opening-capture unit are removed. The close-side history capture stays.
 - **2026-11-18, options sleeve.** The options sleeve still runs as its own service (`options.service`) in the Equity account, unchanged by this entry. Whether it is retired in favour of Smart is not yet decided.
 

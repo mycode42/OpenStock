@@ -1,35 +1,36 @@
 # Monitoring
 
-Part of the [OpenStock README](../README.md). Settings are in [Configuration](configuration.md).
+The OpenStock web service runs the dashboard monitor cycle every 30 seconds when the Alpaca account is configured. The same cycle can be run once from the checkout with npm run monitor. Deployment and logs are covered in [DEPLOY.md](../DEPLOY.md).
 
-## Monitor cycle
+## One monitor cycle
 
-The dashboard runs one cycle every 30 seconds, inside `openstock.service` (`lib/monitor-cycle.js`). `scripts/monitor.js` runs one cycle by hand with the same code:
+The cycle is implemented in lib/monitor-cycle.js and uses the watchlist and Alpaca quote client:
 
-1. Reads enabled tickers from the Alpaca watchlist.
-2. Fetches executable ask and bid quotes from Alpaca.
-3. Evaluates BUY against ask and SELL against bid; SELL alerts wait for an open Alpaca position.
-4. Queues Telegram alerts in the durable alert outbox and retries delivery until Telegram confirms it.
-5. Fetches chart history directly from Alpaca.
+1. Read enabled watchlist symbols and active alert levels.
+2. Fetch current quotes with bounded concurrency and a cycle deadline.
+3. Compare BUY levels with the ask and SELL levels with the bid. SELL alerts require an open Alpaca position.
+4. Retire each level when its alert is queued, so repeated polling does not create repeat alerts for the same episode.
+5. Send queued Telegram notifications through a durable outbox and preserve ambiguous sends for review rather than automatically sending them twice.
 
-The cycle uses bounded concurrency, a deadline, per-stock failure isolation, validated responses, explicit exit codes, and a single-run lock.
+A symbol/provider failure is isolated where possible; it does not silently convert missing data into a trigger. The live-price API is display-only and is not a substitute for the monitor.
 
-```bash
-npm run monitor            # run one cycle
-npm run monitor -- --help  # print usage only
+Run one cycle manually:
+
+```sh
+npm run monitor
+npm run monitor -- --help
 ```
+
+The service loop uses a fixed 30-second cadence. MONITORING_CRON is not a supported application setting.
 
 ## Alert levels
 
-- Each alert level is independently one-shot. It retires when its alert is queued, so later polls cannot queue it again.
-- An ambiguous Telegram send stays frozen in the outbox for a person to resolve. It is never sent twice automatically.
-- Rearm a retired level explicitly through the alert-level API or the UI.
-- `trigger_state` and the stock-level threshold columns are legacy compatibility data. `alert_levels` and open journal trades are authoritative.
+- Each level is independently one-shot. Rearm a retired level explicitly in Configure or through the alert API.
+- An ambiguous Telegram send remains frozen for review; it is not automatically duplicated.
+- The alert-level records are authoritative. Legacy trigger_state and stock-level thresholds remain only for compatibility.
 
-## Journal positions
+## Journal and chart history
 
-Position summaries and SELL eligibility come from the authenticated Alpaca account. Without an open position, SELL levels stay configured but do not fire.
+Journal positions and SELL eligibility are derived from the Alpaca account. Alpaca supplies quote and chart-history data. Historical chart requests may be backfilled with a delay to avoid unnecessary provider load. See [Performance data](performance-data.md) for how account snapshots and journal analytics are stored.
 
-## Chart history
-
-Alpaca chart ranges use Alpaca bars directly.
+---

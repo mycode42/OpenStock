@@ -1,7 +1,7 @@
 import { escapeHtml } from '../escape.js';
 import { shimmerLine } from '../skeletons.js?shimmer=1';
 import { money, signedMoney, signedPercent, dateTime, timeOnly, classForReturn, statusClass, activityIcon } from './format.js';
-import { RANGES, localTimeZone, renderChart, sparklinePath } from './equity-chart.js?life-pl=1&sparkline-1d=1';
+import { RANGES, localTimeZone, renderChart, renderStockChart, sparklinePath, stockChartPoints } from './equity-chart.js?life-pl=1&sparkline-1d=1&smart-stocks=2';
 import { renderStrategyPerformance } from './strategies.js';
 
 const ACTIVITY_PAGE_SIZE = 10;
@@ -105,7 +105,32 @@ function renderSmartPositions(snapshot, latestSnapshot) {
     </section>`;
 }
 
-export function renderAccountPage({ mode, snapshot, settings, range, activityPage, charts, historyLoading = false, historyError = '' }) {
+function renderSmartStockCharts(stockCharts, stockChartsLoading, charts, demoMode, range) {
+    const cards = ['SPCX', 'ANT'].map(symbol => {
+        const chart = stockCharts?.[symbol] || {};
+        const points = stockChartPoints(chart, range);
+        const first = points[0] ? Number(points[0].price) : null;
+        const latest = points.at(-1) ? Number(points.at(-1).price) : null;
+        const change = first > 0 && latest !== null ? (latest / first - 1) * 100 : null;
+        const content = stockChartsLoading
+            ? '<div class="algo-loading-chart algo-stock-chart-loading" aria-hidden="true"><i></i><i></i><i></i></div>'
+            : chart.error
+                ? `<div class="algo-chart-empty algo-stock-chart-empty" role="status">${escapeHtml(symbol)} price history could not be loaded. <button type="button" class="btn btn-secondary" data-action="retry-stock-history">Retry</button></div>`
+                : renderStockChart(symbol, chart, range, charts);
+        const changeClass = classForReturn(change);
+        return `<article class="algo-stock-chart-card" data-chart-readout>
+            <div class="algo-stock-chart-heading"><div><h3>${symbol}</h3><span>${range} · USD</span></div><div class="algo-stock-chart-summary"><strong data-chart-value data-default-chart-value="${escapeHtml(money(latest))}">${escapeHtml(money(latest))}</strong><span data-chart-change data-default-chart-change="${escapeHtml(signedPercent(change))}" data-default-chart-change-class="${changeClass}" class="${changeClass}">${escapeHtml(signedPercent(change))}</span></div></div>
+            ${content}
+        </article>`;
+    }).join('');
+    return `<section class="algo-smart-stock-charts" aria-label="Smart account stock charts">
+        <div class="algo-smart-stock-title"><div><span class="algo-eyebrow">SMART STOCKS</span><h3>SPCX &amp; ANT</h3></div><span>${demoMode ? 'Simulated bars' : 'Alpaca bars'}</span></div>
+        <div class="algo-range-controls algo-stock-range-controls" role="group" aria-label="Smart stock chart time range">${RANGES.map(value => `<button type="button" class="algo-range-btn ${range === value ? 'active' : ''}" data-stock-range="${value}" aria-pressed="${range === value}">${value}</button>`).join('')}</div>
+        <div class="algo-smart-stock-grid">${cards}</div>
+    </section>`;
+}
+
+export function renderAccountPage({ mode, snapshot, settings, range, activityPage, charts, historyLoading = false, historyError = '', stockCharts = {}, stockChartsLoading = false, stockChartRange = '1M' }) {
     const isSmart = mode === 'smart';
     const account = snapshot.account || {};
     const demoMode = snapshot.demo_mode === true;
@@ -197,6 +222,7 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
                 <div class="algo-range-controls" role="group" aria-label="Chart time range">${RANGES.map(value => `<button type="button" class="algo-range-btn ${range === value ? 'active' : ''}" data-range="${value}" aria-pressed="${range === value}">${value}</button>`).join('')}</div>
                 <div class="algo-chart-wrap">${historyContent}</div>
                 <div class="algo-chart-legend"><span><i></i> Account equity</span><span>Times: ${escapeHtml(localTimeZone())}</span></div>
+                ${isSmart ? renderSmartStockCharts(stockCharts, stockChartsLoading, charts, demoMode, stockChartRange) : ''}
             </article>
 
             <article class="card algo-panel algo-strategy-panel">

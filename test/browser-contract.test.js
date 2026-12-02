@@ -42,6 +42,16 @@ test('v1 browser modules link and shared escaping blocks markup injection', asyn
     }
 });
 
+test('GitHub project link appears in the footer only when demo mode is active', () => {
+    const root = path.join(__dirname, '..', 'www');
+    const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+
+    assert.match(index, /id="demo-version-footer" hidden[^]*href="https:\/\/github\.com\/mycode42\/OpenStock"[^]*OpenStock on GitHub/);
+    assert.match(index, /app\.js\?[^" ]*demo-footer=1/);
+    assert.match(app, /getElementById\('demo-version-footer'\)[\s\S]*?footerLink\.hidden = false/);
+});
+
 test('dashboard cards render Alpaca bid and ask values in USD', () => {
     const dashboard = fs.readFileSync(path.join(__dirname, '..', 'www', 'modules', 'dashboard.js'), 'utf8');
     assert.match(dashboard, /data-live-bid/);
@@ -150,7 +160,7 @@ test('notifications use a fixed toast layer so they never move the page', () => 
 test('equity and options charts share the 04:00–20:00 ET cut, time-based x and local-time labels', () => {
     const chart = fs.readFileSync(path.join(__dirname, '..', 'www', 'modules', 'algo-trader', 'equity-chart.js'), 'utf8');
     const journal = fs.readFileSync(path.join(__dirname, '..', 'www', 'modules', 'journal.js'), 'utf8');
-    assert.match(chart, /const RANGE_SPAN_MS = \{ '1W': 7 \* DAY_MS/);
+    assert.match(chart, /const RANGE_SPAN_MS = \{ (?:'1D': DAY_MS, )?'1W': 7 \* DAY_MS/);
     assert.match(chart, /function fraction\(time, start, span\)/);
     assert.match(chart, /marketDay = new Intl\.DateTimeFormat\('en-CA', \{ timeZone: 'America\/New_York'/);
     assert.match(chart, /const session = sessionWindow\(new Date\(time\)\);/);

@@ -1,5 +1,5 @@
 import { apiRequest } from './api.js';
-import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1&page-skeleton=2&smart-positions=3';
+import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1&page-skeleton=2&smart-positions=3&smart-stock-charts=2';
 import { renderResearchPage } from './algo-trader/research-view.js?v=3.5.3&research-control=3&loading-mark=1&combined-equity-options=1';
 import { renderSmartResearchPage } from './algo-trader/smart-research-view.js?candidate=4&smart-cash=1';
 import { mountResearchLab } from './algo-trader/research-lab.js?v=3.5.3&equity-runs=30';
@@ -22,6 +22,10 @@ export function createAlgoTrader({ request, charts }) {
     const historyLoadedThrough = {};
     const historyAttempted = new Set();
     const historyErrors = {};
+    const smartStockCharts = { SPCX: null, ANT: null };
+    const smartStockChartCache = new Map();
+    const smartStockChartLoadingRanges = new Set();
+    let smartStockChartRange = '1M';
     const hashQuery = new URLSearchParams(window.location.hash.split('?')[1] || '');
     const urlAccount = accountKey(new URLSearchParams(window.location.search).get('account') || hashQuery.get('account'));
     let accountMode = ['equity', 'smart', 'momentum'].includes(urlAccount) ? urlAccount : 'equity';
@@ -90,6 +94,9 @@ export function createAlgoTrader({ request, charts }) {
             charts,
             historyLoading: ['equity', 'smart'].includes(accountMode) && !historyLoaded.has(accountMode) && !historyErrors[accountMode],
             historyError: historyLoaded.has(accountMode) ? '' : historyErrors[accountMode],
+            stockCharts: smartStockCharts,
+            stockChartsLoading: smartStockChartLoadingRanges.has(smartStockChartRange),
+            stockChartRange: smartStockChartRange,
         });
         activityPage = page.activityPage;
         host.innerHTML = page.html;
@@ -186,6 +193,7 @@ export function createAlgoTrader({ request, charts }) {
         snapshots[mode] = data;
         errors[mode] = '';
         if (mode === accountMode) { forceAccountSkeleton = false; render(); }
+        if (mode === 'smart' && mode === accountMode) void loadSmartStockCharts();
         // The research page reads only the research archive and the demo flag, so repaint only when those change.
         const researchChanged = !previous || previous.demo_mode !== data.demo_mode
             || JSON.stringify(previous.research) !== JSON.stringify(data.research) || previousError !== '';
@@ -220,6 +228,40 @@ export function createAlgoTrader({ request, charts }) {
             if (snapshot) snapshots[mode] = { ...snapshot, performance: { ...snapshot.performance, history: payload.history } };
         }
         if (mode === accountMode) render();
+    }
+
+    async function loadSmartStockCharts({ force = false } = {}) {
+        const range = smartStockChartRange;
+        const cached = smartStockChartCache.get(range);
+        if (!force && cached && Date.now() - cached.loadedAt < 60_000) {
+            Object.assign(smartStockCharts, cached.charts);
+            if (accountMode === 'smart') render();
+            return;
+        }
+        if (smartStockChartLoadingRanges.has(range)) return;
+        smartStockChartLoadingRanges.add(range);
+        if (accountMode === 'smart') render();
+        const apiRange = { '1D': '1d', '1W': '1w', '1M': '1mo', '3M': '1y', ALL: '5y' }[range];
+        const results = await Promise.all(['SPCX', 'ANT'].map(async symbol => {
+            try {
+                const payload = await request(`/algo-trader/universe/${encodeURIComponent(symbol)}/history?range=${apiRange}`, {
+                    signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS),
+                }, () => {});
+                return [symbol, payload];
+            } catch {
+                return [symbol, null];
+            }
+        }));
+        const charts = Object.fromEntries(results.map(([symbol, payload]) => [
+            symbol, Array.isArray(payload?.points) ? { ...payload, error: false } : { points: [], error: true },
+        ]));
+        const loadedAt = Date.now();
+        smartStockChartCache.set(range, { charts, loadedAt });
+        smartStockChartLoadingRanges.delete(range);
+        if (range === smartStockChartRange) {
+            Object.assign(smartStockCharts, charts);
+            if (accountMode === 'smart') render();
+        }
     }
 
     async function loadMomentum() {
@@ -333,6 +375,13 @@ export function createAlgoTrader({ request, charts }) {
             forceAccountSkeleton = true;
             render();
             load({ silent: Boolean(snapshots[mode]) });
+        } else if (button.dataset.stockRange) {
+            const selectedRange = button.dataset.stockRange;
+            if (['1D', '1W', '1M', '3M', 'ALL'].includes(selectedRange) && selectedRange !== smartStockChartRange) {
+                smartStockChartRange = selectedRange;
+                render();
+                void loadSmartStockCharts();
+            }
         } else if (button.dataset.range) {
             range = button.dataset.range;
             render();
@@ -346,6 +395,8 @@ export function createAlgoTrader({ request, charts }) {
             historyAttempted.delete(accountMode);
             historyErrors[accountMode] = '';
             void loadPerformanceHistory(accountMode);
+        } else if (button.dataset.action === 'retry-stock-history') {
+            void loadSmartStockCharts({ force: true });
         } else if (button.dataset.action === 'retry') {
             errors[accountMode] = '';
             load();

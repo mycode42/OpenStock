@@ -1,55 +1,55 @@
 # Configuration
 
-Part of the [OpenStock README](../README.md).
+OpenStock reads the root .env file by default. Copy [.env.example](../.env.example), then review it before adding any credentials. Relative paths resolve from the repository root. Set OPENSTOCK_CONFIG_FILE to use a different environment file.
 
-Copy the example file to configure a real installation:
+## Manual Alpaca account
 
-```bash
-cp .env.example .env
-```
+| Variable | Runtime default | Purpose |
+|---|---|---|
+| **ALPACA_MANUAL_API_KEY** / **ALPACA_MANUAL_API_SECRET** | empty | Credentials for the Dashboard, quotes and manual account. If either is missing, the app runs its no-credentials demo mode. |
+| **ALPACA_MANUAL_BASE_URL** | https://paper-api.alpaca.markets/v2 | Trading endpoint. Paper is the code default when unset. |
+| **ALPACA_DATA_FEED** | sip | Preferred Alpaca stock-data feed; IEX may be used when SIP access is denied. |
+| **ALPACA_ALLOW_LIVE** | unset | Must be 1 to authorize live order actions. |
+| **OPENSTOCK_ORDER_TOKEN** | empty | Additional authorization for live orders. Keep it private. |
+| **ORDER_NOTIONAL_USD** | 250 | Default amount requested for a manual BUY limit order. |
 
-`.env` is read from the repository directory. Set `OPENSTOCK_CONFIG_FILE` to load a different file. Keep credentials out of source control.
+**The checked-in .env.example currently sets ALPACA_MANUAL_BASE_URL to https://api.alpaca.markets, the live endpoint.** Change it to https://paper-api.alpaca.markets/v2 and use paper credentials unless you deliberately want to configure live trading. The live URL alone does not authorize orders: ALPACA_ALLOW_LIVE=1 and the order token are also required. The per-order cap is $100,000; the live daily cap is $300,000 per UTC day. Orders are limit-only.
 
-Add the Alpaca Trading API key and secret to `.env`. `ALPACA_MANUAL_BASE_URL` defaults to the paper endpoint, so a fresh install cannot reach the live account until you set it. The account is resolved from those credentials; OpenStock does not need an account ID. `ALPACA_DATA_FEED` defaults to `sip` and falls back to `iex` if SIP access is denied.
+The manual account is resolved from its API credentials; an account ID is not required.
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `ALPACA_MANUAL_API_KEY` | empty | Alpaca API key for the manual account. Use a paper key while the URL is paper. |
-| `ALPACA_MANUAL_API_SECRET` | empty | Alpaca API secret for the manual account. Keep it in the ignored `.env` file. |
-| `ALPACA_DATA_FEED` | `sip` | Preferred Alpaca stock-data feed. OpenStock falls back between SIP and IEX when feed access is denied. |
-| `TELEGRAM_BOT_TOKEN` | empty | Bot token from @BotFather for alert delivery. |
-| `TELEGRAM_CHAT_ID` | empty | Chat that receives alerts. |
-| `DATABASE_PATH` | `database/openstock.db` | SQLite database path. Relative paths resolve from the checkout, not the current directory. |
-| `PORT` | `3000` | Web server port. The server always binds to `127.0.0.1`. |
-| `MONITOR_CONCURRENCY` | `3` | Maximum parallel quote requests per monitor cycle. |
-| `MONITOR_CYCLE_DEADLINE_MS` | `45000` | Stop starting new stock work after this cycle budget. |
-| `LIVE_PRICE_REFRESH_MS` | `1000` | Display-only Dashboard refresh cadence. Minimum and default 1000 ms. |
-| `HISTORY_BACKFILL_DELAY_MS` | `1500` | Pause between chart-history backfill requests. |
-| `ALPACA_MANUAL_BASE_URL` | `https://paper-api.alpaca.markets/v2` | Trading endpoint for the manual account (dashboard and manual orders). Any URL other than paper is live trading and needs `ALPACA_ALLOW_LIVE=1` and the order token. |
-| `ALPACA_EQUITY_BASE_URL` | `https://paper-api.alpaca.markets/v2` | Algo Trader trading endpoint. Any URL other than paper is live trading and needs `ALPACA_ALLOW_LIVE=1`; the module will not load without it. |
-| `ALPACA_OPTIONS_BASE_URL` | `https://paper-api.alpaca.markets/v2` | Options trading endpoint. Any URL other than paper is live trading and needs `ALPACA_ALLOW_LIVE=1`; the module will not load without it. |
-| `OPENSTOCK_TRUST_PROXY` | empty | Set to `1` only when a reverse proxy is in front of OpenStock. The server then honours `X-Forwarded-Host` and `X-Forwarded-Proto` for the same-origin check, so the proxy must overwrite any values the client sends. Otherwise they are ignored. |
-| `ALPACA_ALLOW_LIVE` | empty | Set to `1` to allow live trading. Live orders also need `OPENSTOCK_ORDER_TOKEN`. Every order is capped at $100,000 of notional value, paper or live. |
-| `OPENSTOCK_ORDER_TOKEN` | empty | Confirms live order actions from the dashboard. Required with `ALPACA_ALLOW_LIVE=1` on a live account; paper needs no token. |
-| `ORDER_NOTIONAL_USD` | `250` | Default USD amount for a BUY limit order. The dashboard asks each time and can use another amount. |
-| `ALGO_TRADER_ROOT` | `./algo-trader` | Data directory of the optional Algo Trader installation. |
+## Optional Algo Trader accounts
 
-## Price sources
+Keep all Algo Trader endpoints on Alpaca paper. These credentials are separate from the manual Dashboard account:
 
-Alpaca provides the quote and chart-history data. OpenStock requests the configured SIP or IEX feed and labels the feed returned by Alpaca.
+| Variables | Use |
+|---|---|
+| **ALPACA_EQUITY_API_KEY**, **ALPACA_EQUITY_API_SECRET**, **ALPACA_EQUITY_ACCOUNT_ID** | Equity coordinator and its options strategy family. |
+| **ALPACA_OPTIONS_ACCOUNT_ID** and optional **ALPACA_OPTIONS_*** overrides | If supplied, the options account must be the same account as Equity. |
+| **ALPACA_SMART_API_KEY**, **ALPACA_SMART_API_SECRET**, **ALPACA_SMART_ACCOUNT_ID** | Smart standalone paper account. |
+| **ALPACA_MOMENTUM_API_KEY**, **ALPACA_MOMENTUM_API_SECRET**, **ALPACA_MOMENTUM_ACCOUNT_ID** | Momentum standalone paper account. |
 
-BUY alerts compare against the executable ask; SELL alerts compare against the executable bid.
+Base URLs default to their Alpaca paper endpoints. Smart and Momentum each require their own paper account. See [Algo Trader setup](../algo-trader/docs/setup.md) before enabling services.
 
-Prices, amounts, fees and performance values are displayed rounded to two decimals. Journal fields keep the precision you enter, up to six decimals; calculations and stored values use full precision.
+## App and notifications
 
-The Dashboard polls `/api/live-prices` while visible. That endpoint is display-only: it never writes stock state, history, alert state or equity snapshots.
+| Variable | Default | Purpose |
+|---|---|---|
+| **DATABASE_PATH** | database/openstock.db | SQLite database path. Relative paths resolve from the checkout root. |
+| **PORT** | 3000 | HTTP port. The server binds to 127.0.0.1 only. |
+| **TELEGRAM_BOT_TOKEN**, **TELEGRAM_CHAT_ID** | empty | Optional monitor-alert delivery. |
+| **OPENSTOCK_TRUST_PROXY** | unset | Set to 1 only behind a trusted reverse proxy that overwrites client-supplied X-Forwarded-Host and X-Forwarded-Proto. |
+| **ALGO_TRADER_ROOT** | ./algo-trader | Optional path override for the Algo Trader subtree. |
 
-## Migrating a watchlist
+The application has no user-login layer. Loopback-only listening is the default security boundary; restrict remote access with a private network or add a reviewed authentication layer at a trusted proxy.
 
-To copy an existing watchlist and its alert levels into the Alpaca USD watchlist, configure Alpaca credentials first, then run this once:
+## Research providers
 
-```bash
-node scripts/migrate-alpaca-profile.js
-```
+The optional Algo research jobs may use THETA_DATA_API_KEY and one of OPENAI_API_KEY, ANTHROPIC_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY or GOOGLE_API_KEY, depending on the selected provider. LLM_PROVIDER and LLM_MODEL select the provider/model where configured. These keys are not needed for the web app, Journal or basic account views. Never put credentials in docs, logs or commits.
 
-The script verifies symbols with Alpaca and converts legacy EUR price levels using the current EUR/USD rate. It refuses to overwrite an already-populated Alpaca watchlist.
+## Prices and account data
+
+Alpaca supplies quotes and price history. The Dashboard's live-price endpoint is display-only; it does not write watchlist, alert, history or equity-snapshot state. BUY threshold evaluation uses the ask and SELL evaluation uses the bid. Displayed amounts are rounded; stored and calculated values retain their available precision.
+
+For the supported setup workflow, see [README](../README.md). For deployment and remote access, see [DEPLOY.md](../DEPLOY.md).
+
+---

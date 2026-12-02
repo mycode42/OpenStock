@@ -1,48 +1,48 @@
-# API
+# HTTP API
 
-Part of the [OpenStock README](../README.md).
+OpenStock serves its JSON API from the same origin as the web UI. The routes below are the current application surface; inspect server/routes/ for request and response schemas before building integrations.
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/health` | GET | Health check and version |
-| `/api/demo-status` | GET | Whether demo mode is active and what setup is missing |
-| `/api/dashboard` | GET | Stock dashboard data |
-| `/api/live-prices` | GET | Display-only Alpaca quotes |
-| `/api/alpaca/journal` | GET | Read-only Alpaca account, positions, and fills |
-| `/api/alpaca/alert-levels/:id/rearm` | POST | Rearm a copied Alpaca alert level |
-| `/api/alpaca/orders/config` | GET | Order settings and trading mode (`paper` or `live`) |
-| `/api/alpaca/orders` | GET | Recent orders |
-| `/api/alpaca/alert-levels/:id/orders` | POST | Place a limit order for a level. Body `{"preview": true}` returns the plan only; `{"confirm": true}` submits. |
-| `/api/alpaca/orders/:id/cancel` | POST | Cancel a live order. |
-| `/api/stocks/:id/history?broker=alpaca` | GET | Alpaca chart history |
-| `/api/algo-trader/research/data-status` | GET | Read-only status of the ThetaData history pipeline and the scheduled job logs. It reports whether `THETA_DATA_API_KEY` is set, never its value. Demo mode returns an empty status. |
+## Read endpoints
 
-## Origin requirement
+| Route | Purpose |
+|---|---|
+| GET /health | Service health and application version. |
+| GET /api/demo-status | Current demo/configuration status and missing Alpaca setup. |
+| GET /api/dashboard | Dashboard watchlist and alert-level data. |
+| GET /api/live-prices | Current Alpaca quotes for display; does not write stock or alert state. |
+| GET /api/stocks, /api/stocks/archived, /api/stocks/:id | Active, archived and individual watchlist data. |
+| GET /api/stocks/:id/history | Chart history; supports the broker query used by the UI. |
+| GET /api/alpaca/journal | Alpaca account, positions and fill information. |
+| GET /api/alpaca/orders, /api/alpaca/orders/config | Local order history and public trading-mode settings. |
+| GET /api/trades, /api/capital-events | Journal records and capital movements. |
+| GET /api/algo-trader, /api/algo-trader/universe | Algo Trader account payload and selected universe. |
+| GET /api/algo-trader/performance-history, /api/algo-trader/universe/:symbol/history | Account and symbol chart history. |
+| GET /api/algo-trader/research/* | Research lab state, archives, plans, status, job progress, logs and results. |
+| GET /api/system/load | Host CPU, memory, load and process summary. |
 
-Every `POST`, `PUT`, `PATCH` and `DELETE` under `/api` must send an `Origin` header that matches the server's own origin, meaning scheme, host and port. A request with no `Origin` header, or one from another site, gets `403 {"error": "Same-origin mutation required"}`. `GET` requests need no `Origin`.
+## Mutations
 
-For a local install, use the address you run OpenStock on:
+The API supports watchlist and alert-level edits, journal trade and capital-event changes, manual order submission/cancellation, and Algo research job/plan actions. Route details are grouped in these modules:
+
+- server/routes/stocks.js and server/routes/alpaca.js
+- server/routes/journal.js
+- server/routes/algo-trader.js
+
+Every POST, PUT, PATCH and DELETE under /api must include an Origin header matching the server's own origin (scheme, host and port). A missing or foreign Origin is rejected with 403. GET requests do not require Origin. Demo mode blocks configured classes of writes, including real broker orders and interactive research changes.
+
+Live manual order actions require the live endpoint, ALPACA_ALLOW_LIVE=1 and the X-OpenStock-Order-Token header containing the configured OPENSTOCK_ORDER_TOKEN. Paper order actions do not use that token. Orders require explicit confirmation, are limit-only, and remain subject to notional caps. See [Configuration](configuration.md) and the [frozen trading policy](policy-frozen.md).
+
+## Same-origin example
+
+For a local installation, use its actual origin:
 
 ```sh
 curl -X POST http://127.0.0.1:3000/api/stocks \
-  -H "Origin: http://127.0.0.1:3000" \
-  -H "Content-Type: application/json" \
+  -H 'Origin: http://127.0.0.1:3000' \
+  -H 'Content-Type: application/json' \
   -d '{"symbol":"AAPL","name":"Apple"}'
 ```
 
-Behind a reverse proxy, set `OPENSTOCK_TRUST_PROXY=1` so the server honours the proxy's `X-Forwarded-Host` and `X-Forwarded-Proto`, and send the public origin, for example `https://openstock.example.com`. When that setting is on, the proxy must overwrite any `X-Forwarded-Host` and `X-Forwarded-Proto` the client sends, so a client cannot supply its own. Without the setting, the forwarded headers are ignored, so a client cannot make a foreign origin match.
+Behind a trusted reverse proxy, set OPENSTOCK_TRUST_PROXY=1 only when the proxy overwrites client-provided X-Forwarded-Host and X-Forwarded-Proto. The Origin must match the externally visible origin. Do not expose this API publicly without authentication and access controls; the application itself has no user login.
 
-Live orders additionally need `ALPACA_ALLOW_LIVE=1` and the `X-OpenStock-Order-Token` header. See [Configuration](configuration.md).
-
-## Research lab and system load
-
-These routes are read by the Research page. Writes need a same-origin request, and in the public demo they are refused with HTTP 409.
-
-- `GET /api/algo-trader/research/lab?account=equity|options`: strategies, their live parameters, profiles, and entry and exit rules. The overview also says whether the lab is read-only (`read_only`).
-- `GET /api/algo-trader/research/plan?account=` and `PUT /api/algo-trader/research/plan`: the profile chosen for each strategy, kept between visits.
-- `GET /api/algo-trader/research/plan/preview?account=`: the settings changes a plan would make. Empty in the demo.
-- `POST /api/algo-trader/research/plan/apply` and `POST /api/algo-trader/research/plan/rollback`: write or restore the settings. Rollback refuses when the settings changed after the apply. Send `{"force": true}` to roll back anyway.
-- `POST /api/algo-trader/research/profiles`: save a custom profile. Numbers, or one of the listed words for `slope_mode` and `regime_filter`.
-- `POST /api/algo-trader/research/jobs` and `POST /api/algo-trader/research/jobs/:id/cancel`: start or cancel a lab run. `GET /research/jobs/:id` returns its stage progress.
-- `GET /api/algo-trader/research/control` and the nightly and kill routes: nightly timers and running research. Without a systemd user session the state reads `available: false`.
-- `GET /api/system/load`: CPU, memory, load and process figures for this host. The public demo returns sample figures instead.
+---

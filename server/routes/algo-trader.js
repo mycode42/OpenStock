@@ -99,7 +99,7 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
             const state = await readCoordinatorState(root);
             const universe = safeObject(safeObject(state.strategy_portfolio).universe);
             const symbols = Array.isArray(universe.tickers) ? universe.tickers.map(value => String(value || '').toUpperCase()) : [];
-            if (!symbols.includes(symbol)) return res.status(404).json({ error: 'Symbol is not in the current Algo Trader universe' });
+            if (!symbols.includes(symbol) && !SMART_SETTINGS.universe.includes(symbol)) return res.status(404).json({ error: 'Symbol is not in the current Algo Trader universe' });
             res.set('Cache-Control', 'no-store');
             res.json(await fetchAlpacaUniverseHistory(root, symbol, range));
         } catch (error) {

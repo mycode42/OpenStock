@@ -1,188 +1,87 @@
 # Deploying OpenStock
 
-This guide describes a single-host deployment: a Linux server running OpenStock from any directory, under systemd, reachable through Tailscale. For a local try-out, see the quick start in the [README](README.md).
+This guide covers the Node web app on a single Linux host, running as a systemd user service. For the demo and paper/live configuration warning, start with the [README](README.md) and [Configuration](docs/configuration.md).
 
-## Architecture
- 
-```
-┌─────────────────────────────────────────────────────────┐
-│                    Tailscale Access                      │
-│                    (https://openstock.tailbff3c4.ts.net)  │
-└────────────────────────────────────────┬────────────────┘
-                                         │
-┌────────────────────────────────────────▼────────────────┐
-│                 Web Application                        │
-│                 Port 3000 (127.0.0.1)                  │
-│  ┌───────────┐  ┌───────────┐  ┌──────────────┐       │
-│  │ Dashboard │  │ Journal   │  │ Algo Trader  │       │
-│  └───────────┘  └───────────┘  └──────────────┘       │
-└─────────────────────────────────────────────────────────┘
-                                 │
-┌────────────────────────────────▼─────────────────────────┐
-│                 SQLite Database (openstock.db)           │
-│  ┌───────────┐  ┌───────────┐  ┌──────────────┐        │
-│  │ stocks    │  │ trades    │  │ capital_     │        │
-│  │           │  │           │  │ events       │        │
-│  └───────────┘  └───────────┘  └──────────────┘        │
-└─────────────────────────────────────────────────────────┘
-                                 │
-              ┌──────────────────┼──────────────────┐
-              │                  │                  │
-              ▼                  │                  ▼
-┌─────────────────────────┐      │      ┌─────────────────────────┐
-│   Node.js Monitor       │      │      │  Exchange Rate Cache    │
-│      (monitor.js)       │      │      │   (JSON cache)          │
-│  - Runs every minute    │      │      │                         │
-│  - Fetches prices       │      │      └─────────────────────────┘
-│  - Uses bounded workers │      │
-│  - Evaluates triggers   │      │      ┌─────────────────────────┐
-│  - Sends Telegram       │──────┬──────│ Alpaca Trading + Data   │
-│  - Durable alert outbox │      └──────│ Alpaca Trading + Data   │
-└─────────────────────────┘             └─────────────────────────┘
-```
+## Requirements
 
-## Prerequisites
+- Node.js 22 or newer.
+- Python 3, make and a C/C++ toolchain for better-sqlite3 installation.
+- An Alpaca account only if you want live/paper broker data. Telegram is optional.
+- A Linux user account to own the checkout and user services.
 
-- Node.js 22 or higher
-- Python 3, a C/C++ compiler toolchain, and `make` for native Node modules (for example, `build-essential` on Debian/Ubuntu)
-- SQLite 3.x with the CLI, for debugging
-- Alpaca Trading API key and secret (paper by default; live only when `ALPACA_MANUAL_BASE_URL` is set to the live endpoint)
-- Telegram bot token (optional; required for Telegram alerts)
-- Tailscale, configured for the host
+## Install and configure
 
-## Install
-
-```bash
-git clone git@github.com:mycode42/OpenStock.git
+```sh
+git clone https://github.com/mycode42/OpenStock.git
 cd OpenStock
-npm install
-
+npm ci
 cp .env.example .env
-# Set ALPACA_MANUAL_API_KEY and ALPACA_MANUAL_API_SECRET. Keep ALPACA_MANUAL_BASE_URL on paper unless you intend to trade live.
-# Keep .env out of source control. No Alpaca account ID is needed by OpenStock.
+```
 
-# Initialize the database (automatic on first run)
+Review .env before adding credentials. In particular, the checked-in example sets ALPACA_MANUAL_BASE_URL to https://api.alpaca.markets (live). For paper trading, change it to https://paper-api.alpaca.markets/v2 and use paper keys. If you deliberately use live trading, set ALPACA_ALLOW_LIVE=1 and a private OPENSTOCK_ORDER_TOKEN; live orders also face the $100,000 per-order and $300,000 per-UTC-day caps.
+
+The app reads .env from the checkout root. Keep it private and out of source control. DATABASE_PATH defaults to database/openstock.db and PORT to 3000. The server binds to 127.0.0.1 only and does not provide application login.
+
+You can initialize and smoke-test the installation in the foreground:
+
+```sh
 npm start
 ```
 
-`server.js` loads `.env` from the repository directory by default. Set `OPENSTOCK_CONFIG_FILE` to load a different file. The default `DATABASE_PATH` in `.env.example` is relative to the checkout, so the setup also works at `http://localhost:3000`.
+In another terminal, check http://127.0.0.1:3000/health. Stop the foreground server before enabling the service, so two app processes do not compete for the same database.
 
-`ALPACA_DATA_FEED` defaults to `sip`; OpenStock falls back to `iex` if the account cannot access the preferred feed. To import an existing watchlist and alert levels into Alpaca, run `node scripts/migrate-alpaca-profile.js` once after setting the Alpaca credentials. The script converts legacy EUR alert prices using the current EUR/USD rate and refuses to overwrite a populated Alpaca watchlist.
+## Run as a systemd user service
 
-## Services
+The template in ops/systemd/user/openstock.service is the source of truth. It runs the web app and its 30-second monitor cycle as the invoking user; no separate Node monitor service is needed.
 
-The services run as systemd **user** units under the service account, so none of these commands need root. The units are templates in `ops/systemd/user/`, rendered into `~/.config/systemd/user` by `scripts/install-user-units.sh`.
-
-```bash
-scripts/install-user-units.sh                                  # render the units (re-run after template changes)
-
-# Web application, with the price monitor running inside it (one cycle every 30 seconds)
+```sh
+scripts/install-user-units.sh
 systemctl --user enable --now openstock.service
-
-# Status
 systemctl --user status openstock.service
 ```
 
-Lingering keeps these running after logout and across reboots (`loginctl enable-linger <user>`).
+On a server that should keep the user service running after logout and reboot, configure systemd lingering for the service account with your system administrator. Do not run the app as root unless your deployment specifically requires it.
 
-To run one monitoring cycle by hand as the service user:
+The optional Algo Trader has separate Python services/timers and a separate setup process. Follow [Algo Trader setup](algo-trader/docs/setup.md), [automations](algo-trader/docs/automations.md) and [operations](algo-trader/docs/operations.md); do not enable order-capable jobs until their paper accounts and settings are verified.
 
-```bash
-npm run monitor            # run one cycle
-npm run monitor -- --help  # print usage only
-```
+## Remote access
 
-The dashboard unit in `ops/systemd/user/` is the source of truth. The monitor's lock lives in its runtime directory (`MONITOR_LOCK_PATH`). Change the unit there and re-run `scripts/install-user-units.sh`, then restart `openstock.service`.
+The app remains loopback-only. Prefer a private network such as a restricted Tailscale tailnet. The app itself has no user login: every device/user that can reach the service can use its pages and API. Keep access restricted, and do not publish it through a public tunnel or reverse proxy without adding and reviewing application-level authentication.
 
-## Logs
+Behind a trusted reverse proxy, set OPENSTOCK_TRUST_PROXY=1 only if it overwrites incoming X-Forwarded-Host and X-Forwarded-Proto. Mutating API requests are protected by a same-origin check, not by user authentication. HTTPS encrypts connections but does not decide who is authorized to use the app.
 
-```bash
-# Web server
+## Logs and health
+
+```sh
+systemctl --user status openstock.service
+journalctl --user -u openstock.service -n 100 --no-pager
 journalctl --user -u openstock.service -f
-
-# Monitor
-tail -f memory/monitor.log
-tail -f memory/monitor-error.log
+curl -fsS http://127.0.0.1:3000/health
 ```
 
-## Database
+Run a single monitor cycle with npm run monitor. The service runs its own monitor loop. See [Monitoring](docs/monitoring.md) for alert/outbox behavior.
 
-```bash
-# Location from configuration
-grep DATABASE_PATH .env
+## Back up and update
 
-# Query directly
-sqlite3 database/openstock.db ".tables"
-sqlite3 database/openstock.db "SELECT * FROM stocks;"
+Stop or otherwise quiesce writes before copying a SQLite database. Prefer SQLite's backup command over copying a database file while it is open:
+
+```sh
+sqlite3 database/openstock.db ".backup 'openstock-backup.db'"
 ```
 
-Backing up:
+Store backups outside the repository and protect them as account data. Do not commit the database, logs, .env, or broker/session credentials.
 
-```bash
-mkdir -p /var/backups/openstock
-cp database/openstock.db /var/backups/openstock/openstock.db.$(date +%F-%H%M%S)
+For a code update, pull the intended revision, install locked dependencies, run checks, then restart only this service during a deployment window:
 
-# Include the audit trail
-tar -czf openstock-backup-$(date +%F).tar.gz \
-    database/openstock.db \
-    memory/*.log
-```
-
-The live database and `database/*.db.backup` files are not tracked in git. Keep them out of commits.
-
-## Updating
-
-```bash
-git pull origin main
-npm install
+```sh
+git pull --ff-only
+npm ci
+npm run check
+npm test
 systemctl --user restart openstock.service
+systemctl --user is-active openstock.service
 ```
 
-Restart the service only in a deploy step. Editing files does not reload a running server.
+For live trading, add npm run audit:prod to the pre-deploy checks. Keep the database path and environment file unchanged so the service continues using its existing state.
 
-## Telegram alerts
-
-1. Chat with [@BotFather](https://t.me/BotFather) to create a bot and get its token.
-2. Add the bot as a member of your Telegram channel or group.
-3. Add your Telegram user ID to `telegram-default-allowFrom.json` in the OpenClaw credentials directory.
-
-Check the bot and the chat:
-
-```bash
-curl "https://api.telegram.org/botYOUR_TOKEN/getMe"
-cat ~/.openclaw/credentials/telegram-default-allowFrom.json
-cat memory/monitor-error.log
-```
-
-## Tailscale
-
-The web app listens on `127.0.0.1:3000` only. Expose it through Tailscale Serve:
-
-- Local: `http://localhost:3000`
-- Tailscale: `https://openstock.tailbff3c4.ts.net` (configure Tailscale Serve for port 3000)
-
-## Troubleshooting
-
-### Monitor not running
-
-```bash
-systemctl --user status openstock.service
-journalctl --user -u openstock.service -n 50 | grep -i monitor
-tail -n 20 memory/monitor.log
-```
-
-### Database locked or corrupted
-
-```bash
-sqlite3 database/openstock.db "PRAGMA integrity_check;"
-# If there are issues, restart the web server to release locks
-systemctl --user restart openstock.service
-```
-
-### Web interface not reachable
-
-```bash
-ss -tlnp | grep 3000
-ps aux | grep "node server.js"
-journalctl --user -u openstock.service -n 50 --no-pager
-```
+---
