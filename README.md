@@ -59,7 +59,8 @@ Check the setup at any time with `curl -s http://127.0.0.1:3000/api/demo-status`
 
 ## Algo Trader
 
-  <img width="1000" alt="Algo-Trader" src="https://github.com/user-attachments/assets/80cde4ff-1764-4528-87bf-9d53977f971a" />
+  <img width="1000" alt="algo-trader" src="https://github.com/user-attachments/assets/4b5fce03-4ebc-4de9-8315-145b27318721" />
+
 
 
 The Equity Account runs the rule-based equity coordinator and its options sleeve on the same Alpaca account. Momentum and Smart are additional standalone paper accounts: Momentum runs a quarterly basket, while Smart runs an intraday H20 pullback strategy on SPCX and ANT. The Algo Trader also includes equity and options research labs with walk-forward validation and full-history simulations.
