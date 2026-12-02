@@ -1248,6 +1248,18 @@ html[data-theme="openstock"][data-theme-mode="light"] .algo-page .algo-connectio
   color: var(--os-muted);
 }
 
+html[data-theme-mode="light"] .algo-page .algo-momentum-table,
+html[data-theme-mode="light"] .algo-page .algo-momentum-table .algo-momentum-symbol,
+html[data-theme-mode="light"] .algo-page .algo-smart-rules strong {
+  color: var(--os-text);
+}
+
+html[data-theme-mode="light"] .algo-page .algo-momentum-table thead th,
+html[data-theme-mode="light"] .algo-page .algo-momentum-table .algo-momentum-empty,
+html[data-theme-mode="light"] .algo-page .algo-smart-rules span {
+  color: var(--os-muted);
+}
+
 html[data-theme]:not([data-theme="openstock"]) .algo-page .algo-connection-card,
 html[data-theme="openstock"][data-theme-mode="light"] .algo-page .algo-connection-card {
   border-color: var(--os-border);
