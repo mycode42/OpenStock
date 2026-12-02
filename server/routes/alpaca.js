@@ -66,7 +66,7 @@ module.exports = function registerAlpacaRoutes({ app }) {
         }
     });
 
-    app.post('/api/alpaca/orders/:id/cancel', async (req, res) => {
+    app.post('/api/alpaca/orders/:id/cancel', requireLiveToken, async (req, res) => {
         const id = Number(req.params.id);
         if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid Alpaca order' });
         try {

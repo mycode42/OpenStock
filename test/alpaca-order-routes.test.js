@@ -25,14 +25,16 @@ async function fixture(t, { demoMode = false } = {}) {
     const app = createApp({ db, backfill, demoMode, fetchImpl: async () => { throw new Error('unexpected fetch'); }, sdkClient: { isEnabled: () => false } });
     if (!demoMode) app.locals.alpacaClient = {
         submitted: [],
+        cancelled: [],
         async getLatestQuotes() { return { feed: 'iex', quotes: { AAPL: { bp: 99, ap: 101 } } }; },
         async getPositions() { return []; },
         async submitOrder(body) { this.submitted.push(body); return { id: 'broker-1', status: 'accepted' }; },
+        async cancelOrder(id) { this.cancelled.push(id); },
     };
     const server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
     t.after(() => { server.close(); db.db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
     const base = `http://127.0.0.1:${server.address().port}`;
-    return { base, levelId, client: app.locals.alpacaClient };
+    return { base, levelId, client: app.locals.alpacaClient, db };
 }
 
 function withEnv(t, env) {
@@ -110,6 +112,36 @@ test('live orders need ALPACA_ALLOW_LIVE and the order token; paper needs neithe
     delete process.env.ALPACA_MANUAL_BASE_URL;
     delete process.env.ALPACA_ALLOW_LIVE;
     assert.equal((await preview({})).status, 200, 'paper needs no token');
+});
+
+test('live SELL orders and cancellations need the order token', async t => {
+    withEnv(t, {
+        ALPACA_MANUAL_BASE_URL: 'https://api.alpaca.markets/v2',
+        ALPACA_ALLOW_LIVE: '1',
+        OPENSTOCK_ORDER_TOKEN: TOKEN,
+    });
+    const { base, levelId, client, db } = await fixture(t);
+    db.db.prepare("UPDATE alpaca_alert_levels SET side='SELL' WHERE id=?").run(levelId);
+
+    const sell = await post(base, `/api/alpaca/alert-levels/${levelId}/orders`, {}, { confirm: true });
+    assert.equal(sell.status, 401, 'a live SELL request without the order token is refused');
+    assert.equal(client.submitted.length, 0);
+
+    const orderId = Number(db.db.prepare(`INSERT INTO alpaca_orders
+        (alpaca_alert_level_id, client_order_id, broker_order_id, symbol, side, qty, limit_price_usd, notional_usd,
+         time_in_force, status, mode)
+        VALUES (?, 'route-test-sell', 'broker-sell', 'AAPL', 'SELL', 1, 100, 100, 'day', 'NEW', 'live')`)
+        .run(levelId).lastInsertRowid);
+    const cancel = headers => fetch(`${base}/api/alpaca/orders/${orderId}/cancel`, {
+        method: 'POST', headers: { origin: base, ...headers },
+    });
+
+    assert.equal((await cancel({})).status, 401, 'cancelling a live SELL order without the token is refused');
+    assert.deepEqual(client.cancelled, []);
+    const cancelled = await cancel({ 'X-OpenStock-Order-Token': TOKEN });
+    assert.equal(cancelled.status, 200);
+    assert.equal((await cancelled.json()).order.status, 'PENDING_CANCEL');
+    assert.deepEqual(client.cancelled, ['broker-sell']);
 });
 
 test('demo order controls always use the simulated paper account', async t => {
