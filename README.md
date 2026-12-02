@@ -62,24 +62,25 @@ Check the setup at any time with `curl -s http://127.0.0.1:3000/api/demo-status`
   <img width="1000" alt="Algo-Trader" src="https://github.com/user-attachments/assets/80cde4ff-1764-4528-87bf-9d53977f971a" />
 
 
-The Algo Trader includes a rule-based equity coordinator with a regime committee, separate options and momentum paper accounts, and equity and options research labs with walk-forward validation and nightly full-history simulations. Equity orders default to paper; live trading requires explicit configuration.
+The Equity Account runs the rule-based equity coordinator and its options sleeve on the same Alpaca account. Momentum and Smart are additional standalone paper accounts: Momentum runs a quarterly basket, while Smart runs an intraday H20 pullback strategy on SPCX and ANT. The Algo Trader also includes equity and options research labs with walk-forward validation and full-history simulations.
 
   <img width="1000" alt="Algo_Trader-Momentum" src="https://github.com/user-attachments/assets/fe570118-54af-4528-8e55-e0740a35902a" />
 
 
 Requirements: Python 3.12 and Poetry 2.x (Python 3.11 and 3.13 are not supported), plus a C compiler toolchain for the optional Cython extensions.
 
-1. Add `ALPACA_EQUITY_API_KEY`, `ALPACA_EQUITY_API_SECRET` and `ALPACA_EQUITY_ACCOUNT_ID` to the root `.env`. For the options sleeve, add the `ALPACA_OPTIONS_*` set with the same account as the equity keys. Keep the Alpaca URLs on paper.
-2. Leave `ALGO_TRADER_ROOT=./algo-trader` as it is.
-3. Run the one-time setup from the subtree, with the Telegram chat that receives the reports:
+1. Add `ALPACA_EQUITY_API_KEY`, `ALPACA_EQUITY_API_SECRET` and `ALPACA_EQUITY_ACCOUNT_ID` to the root `.env`. The options sleeve shares this account and credentials; if you set any `ALPACA_OPTIONS_*` overrides, they must use the same account.
+2. To enable Momentum or Smart, create a separate Alpaca paper account for each and add its `ALPACA_MOMENTUM_*` or `ALPACA_SMART_*` credentials and account ID. Keep all Algo Trader account URLs on paper.
+3. Leave `ALGO_TRADER_ROOT=./algo-trader` as it is.
+4. Run the one-time setup from the subtree, with the Telegram chat that receives the reports:
 
    ```bash
    cd algo-trader
    scripts/setup.sh
    ```
 
-   This installs the Python dependencies and renders the systemd user units (the two daemons and the scheduled timers) into `~/.config/systemd/user`, with no root. It does not start them.
-4. Start the two daemons: `systemctl --user enable --now equity options`. Then start the scheduled jobs listed in [Scheduled automations](algo-trader/docs/automations.md#setup).
+   This installs the Python dependencies and renders the systemd user units into `~/.config/systemd/user`, with no root. It does not start them.
+5. Start the Equity and Options daemons: `systemctl --user enable --now equity options`. They trade the same Equity account. Then enable the scheduled jobs in [Scheduled automations](algo-trader/docs/automations.md#setup), including `momentum-paper.timer` and `smart.timer` for those accounts.
 
 Details: [Algo setup](algo-trader/docs/setup.md), [Scheduled automations](algo-trader/docs/automations.md) and [Operations](algo-trader/docs/operations.md).
 
