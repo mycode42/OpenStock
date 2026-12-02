@@ -18,7 +18,7 @@ export function renderAccountLoading({ mode, loading, error }) {
     const isSmart = mode === 'smart';
     const label = isSmart ? 'Smart' : mode === 'momentum' ? 'Momentum' : 'Equity';
     if (error) return `<main class="algo-page"><header class="algo-page-header"><div><div class="algo-breadcrumb">SYSTEMS <span>/</span> STRATEGY MONITOR</div><h1>Algo trader</h1>${renderAccountModeSwitch(mode)}</div></header><section class="card algo-connection-card"><strong>${escapeHtml(label)} account unavailable</strong><p>${escapeHtml(error)}</p><button type="button" class="btn btn-secondary" data-action="retry">Retry connection</button></section></main>`;
-    const stats = Array.from({ length: 4 }, () => `<div class="algo-loading-stat">${shimmerLine('algo-loading-label')}${shimmerLine('algo-loading-value')}</div>`).join('');
+    const stats = Array.from({ length: 5 }, () => `<div class="algo-loading-stat">${shimmerLine('algo-loading-label')}${shimmerLine('algo-loading-value')}</div>`).join('');
     const rows = Array.from({ length: 5 }, () => `<div class="algo-loading-row">${shimmerLine()}${shimmerLine()}${shimmerLine()}</div>`).join('');
     const chartLines = Array.from({ length: 4 }, () => '<i></i>').join('');
     return `<main class="algo-page algo-account-loading" aria-busy="true">
