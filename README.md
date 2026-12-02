@@ -1,6 +1,8 @@
 # OpenStock
 
-**A self-hosted stock dashboard, trading journal, and algo trading built on Alpaca.**
+  <img width="1000" alt="gta-6-fan-art" src="https://github.com/user-attachments/assets/64cedc0f-13f4-4e25-9e7e-cbe5a6c7e476" />
+
+**A self-hosted stock dashboard, trading journal, and algo trading unit built on Alpaca.**
 
 
 > **Changelog:** [CHANGELOG.md](CHANGELOG.md) lists every release, the dashboard and the Algo Trader together. Latest: 3.5.3.
