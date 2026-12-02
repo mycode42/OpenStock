@@ -7,11 +7,13 @@
 > For research and personal use only; not investment advice. OpenStock can place orders on the Alpaca account you configure. Live trading is possible only after explicit configuration and can lose money.
 
 [Public demo](https://demo.openstock-trading.com/) uses simulated data. See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo and a local simulator.
-<img width="1000" alt="Dashboard-Miami" src="https://github.com/user-attachments/assets/93867d9a-0eed-4374-a3d6-571a0d969b44" />
 
 ## Algo Trader is the core of OpenStock
 
+**Momentum Account** 
   <img width="1000" alt="Algo-trader-momentum" src="https://github.com/user-attachments/assets/18e238b3-6aeb-4956-99d0-e3251dacd42d" />
+
+**Smart Account**
   <img width="1000" alt="Algo-trader-smart" src="https://github.com/user-attachments/assets/ff2aa733-315f-4210-885a-95465ccd84fa" />
 
 The Algo Trader is built into the main OpenStock application and is its primary strategy and research workspace—not a bolt-on product. Its account views, strategy activity, universe, and research tools are available from the app's main navigation.
