@@ -450,11 +450,27 @@ test('an options plan applies as one change to the fixed options file and rolls 
 test('several options strategies run one after another, each with its own profile', async t => {
     const { root, meminfo } = fixtureRoot(t);
     const children = [];
+    let resolveSecondStarted;
+    const secondStarted = new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('queued options strategy did not start')), 1000);
+        resolveSecondStarted = () => {
+            clearTimeout(timeout);
+            resolve();
+        };
+    });
     const spawnImpl = (executable, args, options) => {
         const child = new EventEmitter();
         child.pid = 4300 + children.length;
         child.kill = () => true;
         children.push({ child, args, options });
+        if (children.length === 2) {
+            const onListenerAdded = event => {
+                if (event !== 'exit') return;
+                child.off('newListener', onListenerAdded);
+                resolveSecondStarted();
+            };
+            child.on('newListener', onListenerAdded);
+        }
         return child;
     };
     const lab = new ResearchLab({ root, python: '/venv/bin/python', spawnImpl, meminfoPath: meminfo });
@@ -463,7 +479,7 @@ test('several options strategies run one after another, each with its own profil
     assert.equal(children.length, 1);
     assert.deepEqual((await lab.overview('options')).queued, ['long_volatility']);
     children[0].child.emit('exit', 0, null);
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await secondStarted;
     assert.equal(children.length, 2);
     assert.equal(children[1].args[children[1].args.indexOf('--strategy') + 1], 'long_volatility');
     assert.deepEqual((await lab.overview('options')).queued, []);
