@@ -15,7 +15,7 @@ If OpenStock is useful to you, please consider [making a donation via PayPal](ht
 
 > **For research and personal use only.** OpenStock is not investment advice and comes with no warranty. Orders it places are real orders on the account you configure, and they can lose money.
 
-  <img width="1000" alt="Dashboard-blue" src="https://github.com/user-attachments/assets/4d3a37b2-8bd8-482d-a3d2-810677fb57c0" />
+  <img width="1000" alt="Dashboard-Miami" src="https://github.com/user-attachments/assets/cd54791c-dfc4-4f50-90b8-858e0407d4d8" />
 
 
 ## Documentation
