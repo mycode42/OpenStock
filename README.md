@@ -55,6 +55,19 @@ Open http://127.0.0.1:3000. The server binds to `127.0.0.1` only.
 - Live trading is off by default. It needs `ALPACA_ALLOW_LIVE=1` and `OPENSTOCK_ORDER_TOKEN`, and every order is capped at $100,000.
 - To run it as a service on a Linux host, see [DEPLOY.md](DEPLOY.md).
 
+### Private access from anywhere with Tailscale
+
+For remote access to a personal installation, install [Tailscale](https://tailscale.com/download) on the server and the devices you use, and sign them into your tailnet. Start OpenStock as above, then run this on the server:
+
+```bash
+tailscale serve --bg 3000
+tailscale serve status
+```
+
+Open the HTTPS URL printed by Serve from a device in your tailnet. Serve proxies to OpenStock's loopback-only listener and keeps the URL available only to your tailnet. If Tailscale asks you to enable HTTPS for the tailnet, follow its setup prompt. To stop serving OpenStock, run `tailscale serve off`. See the [Tailscale Serve guide](https://tailscale.com/docs/features/tailscale-serve).
+
+This is a private access model: Tailscale decides which signed-in users and devices can reach OpenStock, while the app itself has no separate user login. Anyone allowed to reach this server through your tailnet can view its dashboard and use its API, so keep tailnet membership and access rules limited to people and devices you trust. OpenStock stays bound to `127.0.0.1`; do not expose it with Tailscale Funnel or a public reverse proxy unless you first add and review an application-level authentication layer. HTTPS encrypts traffic but does not restrict who can use a public URL.
+
 Check the setup at any time with `curl -s http://127.0.0.1:3000/api/demo-status`. It reports whether the app is in demo mode and what is missing.
 
 ## Algo Trader
