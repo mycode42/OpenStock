@@ -1,4 +1,3 @@
-<img width="1177" height="905" alt="Algo-Trader" src="https://github.com/user-attachments/assets/6270210e-c3d0-437d-802b-be3961f517dd" />
 # OpenStock
 
   <img width="1000" alt="gta-6-fan-art" src="https://github.com/user-attachments/assets/64cedc0f-13f4-4e25-9e7e-cbe5a6c7e476" />
