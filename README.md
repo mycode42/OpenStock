@@ -8,19 +8,52 @@
 
 [Public demo](https://demo.openstock-trading.com/) uses simulated data. See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo and a local simulator.
 
-## What OpenStock includes
+## Algo Trader is the core of OpenStock
+
+The Algo Trader is built into the main OpenStock application and is its primary strategy and research workspace—not a bolt-on product. Its account views, strategy activity, universe, and research tools are available from the app's main navigation.
+
+- **Equity and Options:** one Alpaca paper account with an equity coordinator and its options strategy sleeve.
+- **Smart:** a separate paper account using the H20 pullback rules for SPCX and ANT, with 1D, 1W, 1M, 3M, and ALL stock-chart views and SGOV reserve handling.
+- **Momentum:** a separate paper account for the quarterly basket.
+
+## Page details: Features
+
+These bundled screenshots show the built-in pages with simulated demo data.
+
+<img width="1000" alt="OpenStock Algo Trader account overview in demo mode" src="docs/screenshots/algo-equity.png" />
+
+<img width="1000" alt="OpenStock Algo Universe page with simulated symbols and quotes" src="docs/screenshots/algo-universe.png" />
+
+<img width="1000" alt="OpenStock interactive strategy research page in demo mode" src="docs/screenshots/research.png" />
+
+<details>
+<summary>More built-in pages: dashboard, Configure, Journal, and Settings</summary>
+
+<img width="1000" alt="OpenStock dashboard watchlist in demo mode" src="docs/screenshots/dashboard.png" />
+
+<img width="1000" alt="OpenStock dashboard with an interactive simulated price chart" src="docs/screenshots/dashboard-chart.png" />
+
+<img width="1000" alt="OpenStock Configure page with watchlist alert levels" src="docs/screenshots/configure.png" />
+
+<img width="1000" alt="OpenStock trading journal overview and equity curve in demo mode" src="docs/screenshots/journal.png" />
+
+<img width="1000" alt="OpenStock journal performance and trade details" src="docs/screenshots/journal-details.png" />
+
+<img width="1000" alt="OpenStock appearance and theme settings" src="docs/screenshots/settings.png" />
+
+</details>
+
+Detailed page descriptions: [Features](docs/features.md).
+
+## Other built-in pages
 
 - **Dashboard and Configure:** USD watchlist, Alpaca quotes and history, alert levels, one-shot alerts, and manual limit orders.
 - **Trading Journal:** Alpaca balances, positions and fills alongside journal trades, capital events and performance analytics.
-- **Algo Universe and Research:** the selected universe, research archives, strategy profiles and interactive equity/options research tools.
-- **Algo Trader accounts:** Equity (including the options sleeve), plus separate paper accounts for Smart and Momentum. Smart trades SPCX and ANT with the H20 pullback rules; Momentum runs a quarterly basket.
-- **Settings:** appearance and application preferences.
-
-Page details: [Features](docs/features.md).
+- **Research and Settings:** research archives, strategy profiles, interactive equity/options research tools, appearance, and application preferences.
 
 ## Try it locally with simulated data
 
-Requirements: Node.js 22 or newer, Python 3, and a C/C++ build toolchain for the native SQLite dependency.
+Requirements: Node.js 22 or newer and a C/C++ build toolchain for the native SQLite dependency. Python 3.12 and Poetry 2.x are needed only when running the included Algo Trader strategy and research workers.
 
 `npm run demo` starts a local simulator with its own database and simulated order flow. It does not contact a broker or use the normal database.
 
@@ -69,15 +102,11 @@ Orders are limit-only. The per-order notional cap is $100,000; live orders also 
 
 Telegram alerts are optional. Configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; the app runs its monitor cycle every 30 seconds, and `npm run monitor` can run one cycle manually.
 
-## Optional Algo Trader setup
+## Algo Trader setup
 
-The Algo Trader is an optional Python subtree. It needs Python 3.12 and Poetry 2.x; its services and data pipeline are separate from the Node web process.
+The Algo Trader UI is part of the main OpenStock web application. Its included Python strategy runners, research workers, and scheduled jobs run as separate services. To run those workers, use Python 3.12 and Poetry 2.x; the dashboard, account views, and research interface remain integrated in OpenStock.
 
-- **Equity and Options:** the options sleeve shares the Equity paper account.
-- **Smart:** a separate paper account; H20 pullback strategy on SPCX and ANT, with idle cash managed through SGOV.
-- **Momentum:** a separate paper account for the quarterly basket.
-
-Configure the account-specific `ALPACA_EQUITY_*`, `ALPACA_SMART_*` and `ALPACA_MOMENTUM_*` credentials in the root `.env`. Keep Algo endpoints on paper. Then follow [Algo Trader setup](algo-trader/docs/setup.md), [scheduled automations](algo-trader/docs/automations.md) and [operations](algo-trader/docs/operations.md). The options sleeve and Smart/Momentum jobs must not be enabled until their required paper accounts and settings are in place.
+Configure the account-specific `ALPACA_EQUITY_*`, `ALPACA_SMART_*` and `ALPACA_MOMENTUM_*` credentials in the root `.env`. Keep Algo endpoints on paper. Then follow [Algo Trader setup](algo-trader/docs/setup.md), [scheduled automations](algo-trader/docs/automations.md) and [operations](algo-trader/docs/operations.md). Enable strategy services only after their required paper accounts and settings are in place.
 
 ## Documentation
 
