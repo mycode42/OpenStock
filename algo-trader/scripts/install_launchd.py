@@ -7,6 +7,7 @@ single scheduler agent, keeping Linux and macOS job definitions aligned.
 
 from __future__ import annotations
 
+import argparse
 import json
 import plistlib
 import sys
@@ -73,12 +74,21 @@ def install(target: Path | None = None, root: Path | None = None, python: str | 
     return written
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--setup-managed", action="store_true",
+        help="omit manual bootstrap instructions because setup.sh activates the agents",
+    )
+    args = parser.parse_args(argv)
     if sys.platform != "darwin":
         print("warning: rendering macOS LaunchAgents on a non-macOS host", file=sys.stderr)
     written = install()
     for path in written:
         print(f"wrote {path}")
+    if args.setup_managed:
+        print("LaunchAgents prepared; setup will load and start them.")
+        return 0
     env_file = ROOT.parent / ".env"
     if not env_file.exists():
         print(f"warning: {env_file} is missing; jobs will not start until it exists", file=sys.stderr)

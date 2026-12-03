@@ -154,9 +154,10 @@ case "$(uname -s)" in
         echo "Algo Trader daemons and core timers are active. Account jobs wait safely for their paper credentials."
         ;;
     Darwin)
-        poetry run python scripts/install_launchd.py
+        poetry run python scripts/install_launchd.py --setup-managed
         uid="$(id -u)"
         domain="gui/$uid"
+        echo "Loading/restarting the Equity, Options, and scheduler LaunchAgents..."
         for name in equity options scheduler; do
             label="com.openstock.algo.$name"
             plist="$HOME/Library/LaunchAgents/$label.plist"
@@ -168,10 +169,20 @@ case "$(uname -s)" in
         done
         for name in equity options scheduler; do
             label="com.openstock.algo.$name"
-            if ! launchctl print "$domain/$label" >/dev/null 2>&1; then
-                echo "error: Algo Trader LaunchAgent did not load: $label" >&2
+            agent_status=""
+            for attempt in {1..30}; do
+                agent_status="$(launchctl print "$domain/$label" 2>/dev/null || true)"
+                if grep -Eq '^[[:space:]]*state = running$' <<<"$agent_status"; then
+                    break
+                fi
+                sleep 1
+            done
+            if ! grep -Eq '^[[:space:]]*state = running$' <<<"$agent_status"; then
+                echo "error: Algo Trader LaunchAgent did not reach running state: $label" >&2
+                launchctl print "$domain/$label" >&2 || true
                 exit 1
             fi
+            echo "Started LaunchAgent: $label"
         done
         echo "Algo Trader daemons and the Eastern-time scheduler are active. Account jobs wait safely for their paper credentials."
         ;;

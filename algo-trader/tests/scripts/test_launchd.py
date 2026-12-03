@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+import scripts.install_launchd as launchd_installer
 from scripts.install_launchd import install
 from scripts.launchd_scheduler import due_jobs, parse_oncalendar, parse_timers, ready_jobs
 
@@ -103,3 +104,26 @@ def test_installer_writes_user_launchagents_without_credentials(tmp_path):
         assert "ALPACA_API_KEY" not in " ".join(plist["ProgramArguments"])
         assert path.stat().st_mode & 0o777 == 0o600
     assert {path.name for path in (test_root / "data/algo/logs").iterdir()} == {"equity.log", "options.log", "launchd-scheduler.log"}
+
+
+def test_setup_managed_installer_does_not_print_manual_bootstrap_instructions(tmp_path, monkeypatch, capsys):
+    target = tmp_path / "LaunchAgents" / "com.openstock.algo.scheduler.plist"
+    monkeypatch.setattr(launchd_installer, "install", lambda: [target])
+
+    assert launchd_installer.main(["--setup-managed"]) == 0
+
+    output = capsys.readouterr().out
+    assert "LaunchAgents prepared; setup will load and start them." in output
+    assert "No jobs were started" not in output
+    assert "launchctl bootstrap" not in output
+
+
+def test_npm_start_macos_setup_activates_the_installed_agents():
+    setup = (ROOT / "scripts" / "setup.sh").read_text(encoding="utf-8")
+
+    assert "scripts/install_launchd.py --setup-managed" in setup
+    assert 'launchctl bootstrap "$domain" "$plist"' in setup
+    assert 'launchctl kickstart -k "$domain/$label"' in setup
+    assert "state = running" in setup
+    assert "did not reach running state" in setup
+    assert "Algo Trader daemons and the Eastern-time scheduler are active." in setup
