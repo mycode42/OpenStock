@@ -38,7 +38,7 @@ Install Node.js 22 or newer, Python 3.12, and a C/C++ build toolchain for the na
 
 #### Step 1 — start OpenStock and its service framework
 
-npm start starts the production website immediately while Algo Trader setup runs alongside it. On first start, an empty .env is created with private file permissions if one does not already exist; existing configuration is never overwritten. Poetry 2.x is installed automatically for the current user when needed, then the Algo Trader environment and OS service definitions are installed and activated.
+npm start starts the production website immediately. On first start, an empty .env is created with private file permissions if one does not already exist; existing configuration is never overwritten. Poetry 2.x is installed automatically for the current user when needed, then the Algo Trader environment and OS service definitions are installed and activated.
 
 The site starts in production/setup-required mode, not Demo mode. The Equity and Options daemons plus the core paper-strategy and support timers are brought up. Without the relevant paper credentials, daemons stay idle and account-dependent timer jobs are safely skipped; they do not fall back to simulated or live trading. The first-run popup confirms the website's production/setup status and summarizes its app-managed services. The terminal reports when the Algo Trader daemons and timers have been activated. CI installs and tests the Node and Python components, but does not start persistent services. If Algo setup fails, the website remains available and the setup error is printed in the terminal; resolve it and rerun npm start.
 
