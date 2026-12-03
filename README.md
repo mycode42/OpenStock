@@ -10,11 +10,13 @@
 
 See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo and a local simulator.
 
-## Quick start: Demo run
+## Quick start: Demo and Production run
 
-Requirements: Node.js 22 or newer and a C/C++ build toolchain for the native SQLite dependency. Python 3.12 and Poetry 2.x are needed only when running the included Algo Trader strategy and research workers.
+For the web app, install Node.js 22 or newer and a C/C++ build toolchain for its native SQLite dependency. A complete production setup with the Algo Trader also needs Python 3.12 and Poetry 2.x. The bundled automatic Algo Trader services use Linux systemd; macOS does not get those services from the quick setup.
 
-`npm run demo` starts a local simulator with its own database and simulated order flow. It does not contact a broker or use the normal database.
+### Demo
+
+`npm run demo` starts an isolated local simulator with its own database and simulated order flow. It does not contact a broker or use the normal database.
 
 ```sh
 git clone https://github.com/mycode42/OpenStock.git
@@ -23,37 +25,49 @@ npm ci
 npm run demo
 ```
 
-Open <http://127.0.0.1:3000>. Delete `data/demo/` to reset the local demo. Changing its port: `PORT=3001 npm run demo`.
+Open <http://127.0.0.1:3000>. Delete `data/demo/` to reset the local demo. Change its port with `PORT=3001 npm run demo`.
 
-## Set up Production
+### Production: web app and Algo Trader
 
-The app uses Alpaca for quotes, charts, account data and manual orders. Copy the example environment file, then review it before entering credentials:
+Clone the app, install its Node dependencies, and create the shared root environment file:
 
 ```sh
+git clone https://github.com/mycode42/OpenStock.git
+cd OpenStock
+npm ci
 cp .env.example .env
-micro .env
-
-alternatively 
-nano .env
-
 ```
-**enter crednetials in .env file**
+
+Edit `.env` before starting anything. For the paper-first defaults and account mapping, follow the [Getting started tutorial](docs/getting-started.md). Keep all Algo Trader credentials and endpoints on paper. OpenStock has three paper strategy accounts—Equity (also used by the Options sleeve), Smart, and Momentum—and the new Dashboard/manual account defaults to sharing Equity. A separate Dashboard connection can use an available paper account, or a deliberately configured live account with the safeguards below.
+
+Start the production web app with:
 
 ```sh
 npm start
 ```
 
-The example defaults to Alpaca paper trading. Add the Equity paper key and secret to `ALPACA_EQUITY_API_KEY` and `ALPACA_EQUITY_API_SECRET`, 
-then copy the same key and secret into `ALPACA_MANUAL_API_KEY` and `ALPACA_MANUAL_API_SECRET` so Dashboard, manual Trading and Equity share one paper account. 
+**`npm start` does not start the separate Python Algo Trader workers or timers.** On a Linux production host, install their dependencies and render their user-level systemd units, then enable the daemons and paper strategy timers after verifying the `.env` account keys and paper URLs:
 
-To use a separate Dashboard account, set distinct manual credentials and its endpoint explicitly. For a separate live account, intentionally choose the live endpoint and follow the live-order safeguards below.
+```sh
+cd algo-trader
+./scripts/setup.sh
+cd ..
+systemctl --user enable --now equity.service options.service
+systemctl --user enable --now smart.timer momentum-paper.timer
+systemctl --user enable --now health.timer options-history-capture.timer rotate-logs.timer
+```
 
-Start the production application with `npm start`. With no credentials, it opens in setup-required mode.
+`setup.sh` installs Python dependencies and creates systemd unit files; it does not create `.env` or start services. Optional `equity-research`, `llm-driven`, and `llm-digest` timers use an LLM provider (and some send Telegram reports), so enable them only when intentionally configured. `theta-pipeline.timer` requires an active ThetaData subscription and is not enabled by default. Check the running components with `systemctl --user --no-pager status equity.service options.service` and `systemctl --user list-timers --all`. For services that must survive logout, configure systemd user lingering.
 
-`npm run demo` is the demo mode. 
+On macOS, `npm start` and manually invoked Poetry commands can run, but the bundled service installer creates Linux systemd units only—there are no macOS LaunchAgents or automatic Algo Trader timers in this repository. Use a Linux host for the shipped unattended setup, or run the Python jobs manually on macOS.
 
+With no broker credentials, `npm start` opens in setup-required mode; it does not simulate prices or contact a broker. The first-run dialog summarizes the app-managed services and timers that are active or waiting. For simulated data, explicitly run `npm run demo`; it uses a separate database. See the [Algo Trader operations guide](algo-trader/docs/operations.md) and [automation guide](algo-trader/docs/automations.md) for logs and per-job details.
 
-The manual account is selected by its API credentials; no account ID is needed. The web server listens on `127.0.0.1:3000` by default. Its API has no application login, so do not expose it directly to the public internet. For a private remote connection, use a restricted tailnet or a properly secured reverse proxy; see [deployment](DEPLOY.md).
+## Production configuration and security
+
+The app uses Alpaca for quotes, charts, account data and manual orders. To share the Equity paper account with the Dashboard/manual account, copy the Equity paper key and secret to `ALPACA_MANUAL_API_KEY` and `ALPACA_MANUAL_API_SECRET` in `.env`; the app does not copy credentials automatically. For a separate Dashboard connection, set distinct manual credentials and its endpoint explicitly. Keep live Dashboard credentials separate from all Algo Trader paper-account variables.
+
+The manual account is selected by its API credentials; no account ID is needed. The web server listens on `127.0.0.1:3000` by default. Its API has no application login, so do not expose it directly to the public internet. For private remote access, use a restricted tailnet or a properly secured reverse proxy; see [deployment](DEPLOY.md).
 
 ### Private access from anywhere with Tailscale
 
@@ -125,11 +139,17 @@ Detailed page descriptions: [Features](docs/features.md). For a fresh paper-firs
 - **Trading Journal:** Alpaca balances, positions and fills alongside journal trades, capital events and performance analytics.
 - **Research and Settings:** research archives, strategy profiles, interactive equity/options research tools, appearance, and application preferences.
 
-## Algo Trader setup
+## Algo Trader components
 
-The Algo Trader UI is part of the main OpenStock web application. Its included Python strategy runners, research workers, and scheduled jobs run as separate services. To run those workers, use Python 3.12 and Poetry 2.x; the dashboard, account views, and research interface remain integrated in OpenStock.
+The Algo Trader UI is integrated into OpenStock, but its Python workers run separately from `npm start`. The Linux systemd installation includes these main components:
 
-Configure the account-specific `ALPACA_EQUITY_*`, `ALPACA_SMART_*` and `ALPACA_MOMENTUM_*` credentials in the root `.env`. Keep Algo endpoints on paper. Then follow [Algo Trader setup](algo-trader/docs/setup.md), [scheduled automations](algo-trader/docs/automations.md) and [operations](algo-trader/docs/operations.md). Enable strategy services only after their required paper accounts and settings are in place.
+- `equity.service` and `options.service`: long-running Equity coordinator and Options sleeve; both use the Equity account.
+- `smart.timer` and `momentum-paper.timer`: scheduled paper strategies for their separate Smart and Momentum accounts.
+- `health.timer`, `options-history-capture.timer`, and `rotate-logs.timer`: supporting health checks, options history capture, and log housekeeping.
+- `equity-research.timer`, `llm-driven.timer`, and `llm-digest.timer`: optional research/report tasks that call the configured LLM provider; some send Telegram reports.
+- `theta-pipeline.timer`: remains disabled unless an active ThetaData subscription is configured.
+
+See [Algo Trader setup](algo-trader/docs/setup.md), [scheduled automations](algo-trader/docs/automations.md), and [operations](algo-trader/docs/operations.md) for service dependencies, schedules, and troubleshooting.
 
 ## Documentation
 
