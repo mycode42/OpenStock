@@ -1822,3 +1822,21 @@ html[data-theme] .algo-kpi-grid .algo-kpi:nth-child(5) {
 :is(html[data-theme]:not([data-theme="openstock"]), html[data-theme="openstock"][data-theme-mode="light"]) #page-journal .journal-kpi-ring-track {
   stroke: var(--os-border);
 }
+
+/* Smart stock history cards use a clean white plot surface in every light theme. */
+html[data-theme-mode="light"] .algo-stock-chart-card {
+  border-color: var(--os-border);
+  background: #fff;
+  color: var(--os-text);
+}
+
+html[data-theme-mode="light"] .algo-smart-stock-title h3,
+html[data-theme-mode="light"] .algo-stock-chart-heading h3,
+html[data-theme-mode="light"] .algo-stock-chart-summary strong {
+  color: var(--os-text);
+}
+
+html[data-theme-mode="light"] .algo-smart-stock-title > span,
+html[data-theme-mode="light"] .algo-stock-chart-heading > div:first-child > span {
+  color: var(--os-muted);
+}

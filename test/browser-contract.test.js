@@ -57,7 +57,7 @@ test('Smart account chart changes bust the browser caches for the stylesheet and
     const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
     const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 
-    assert.match(index, /styles\.css\?[^\"]*smart-stock-charts=3/);
+    assert.match(index, /styles\.css\?[^\"]*smart-stock-charts=4/);
     assert.match(index, /app\.js\?[^\"]*smart-stock-charts=3/);
     assert.match(app, /modules\/algo-trader\.js\?[^'\"]*smart-stock-charts=3/);
 });
@@ -191,4 +191,20 @@ test('standalone PWA supports pull-to-refresh and refreshes its cached entry ass
     assert.match(app, /window\.location\.reload\(\)/);
     assert.match(index, /id="pull-refresh-indicator"/);
     assert.match(styles, /\.pwa-standalone\{overscroll-behavior-y:contain\}/);
+});
+
+test('Smart stock chart surfaces and research gauge stay readable and in bounds on mobile', () => {
+    const root = path.join(__dirname, '..', 'www');
+    const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+    const themes = fs.readFileSync(path.join(root, 'themes.css'), 'utf8');
+    const accountView = fs.readFileSync(path.join(root, 'modules', 'algo-trader', 'account-view.js'), 'utf8');
+
+    assert.match(accountView, /algo-range-controls algo-stock-range-controls/);
+    assert.match(accountView, /SPCX/);
+    assert.match(accountView, /ANT/);
+    assert.ok(styles.includes('.algo-stock-range-controls{position:relative;z-index:1;margin:.4rem 0 .5rem}'));
+    assert.ok(styles.includes('@media(max-width:760px){.lab-head{flex-wrap:wrap}.lab-head>.algo-section-heading{flex-basis:100%}.lab-head-controls{display:flex;width:100%;flex-direction:column;align-items:stretch;justify-content:flex-start}.lab-head-controls .sys-gauge{width:100%;margin-left:0}'));
+    assert.ok(themes.includes('html[data-theme-mode=' + String.fromCharCode(34) + 'light' + String.fromCharCode(34) + '] .algo-stock-chart-card {') && themes.includes('background: #fff;'));
+    assert.ok(index.includes('smart-stock-light=1'));
 });
