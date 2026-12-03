@@ -4,6 +4,7 @@ const Database = require('better-sqlite3');
 const { finite, isoTimestamp, readCoordinatorState, readJson, readJsonLines, safeObject } = require('./io');
 const { attachEuroAmounts, cachedEquityFillReport, equityStrategyPerformance, readUsdEurRate } = require('./performance');
 const { loadSettings } = require('./settings');
+const { fetchAlpacaPortfolioHistory, mergePortfolioHistory } = require('./account-history');
 
 const researchSummaryCache = new Map();
 function snapshotView(snapshot) {
@@ -357,18 +358,23 @@ function activityView(state, journal, research) {
     return activities.filter(item => item.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 24);
 }
 
-async function buildPayload(root, { includeHistory = true, env = process.env } = {}) {
+async function buildPayload(root, { includeHistory = true, env = process.env, fetchImpl = fetch } = {}) {
     const dataDir = path.join(root, 'data');
     const state = await readCoordinatorState(root);
     if (!state.strategy_portfolio || typeof state.strategy_portfolio !== 'object') throw new Error('Algo coordinator state is incomplete');
     const portfolio = safeObject(state.strategy_portfolio);
     const settings = await loadSettings(root);
     const fillReport = cachedEquityFillReport(root, portfolio.account_id);
-    const [history, journal, research] = await Promise.all([
+    const accountId = String(portfolio.account_id || '').trim();
+    const configuredAccountId = String(env.ALPACA_EQUITY_ACCOUNT_ID || '').trim();
+    const accountMatches = !accountId || !configuredAccountId || accountId === configuredAccountId;
+    const [snapshots, providerHistory, journal, research] = await Promise.all([
         readSnapshotHistory(dataDir, portfolio.account_id),
+        accountMatches ? fetchAlpacaPortfolioHistory('equity', env, { fetchImpl }) : [],
         readJournal(dataDir, portfolio.account_id),
         readResearch(dataDir),
     ]);
+    const history = mergePortfolioHistory(providerHistory, snapshots);
     const strategyPerformance = equityStrategyPerformance(fillReport);
     const hasStrategyPnl = strategyPerformance.strategies.some(strategy => (
         strategy.latest_pnl_usd !== null || strategy.cumulative_pnl_usd !== null

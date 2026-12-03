@@ -143,7 +143,7 @@ def _command_argv(command: str, root: Path, python: str) -> list[str]:
     ]
     if not argv or argv[0] != python:
         raise ValueError(f"unsupported ExecStart (expected configured Python): {command}")
-    return argv[1:]
+    return argv
 
 
 def _log_paths(job: dict, root: Path) -> tuple[Path, Path, str]:

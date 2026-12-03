@@ -44,7 +44,7 @@ const optionsDefaults = {
   long_volatility: { max_iv_to_realized_ratio: null },
 };
 
-function routeHandlers(root, locals = {}, env = process.env) {
+function routeHandlers(root, locals = {}, env = process.env, fetchImpl = fetch) {
   const handlers = {};
   const app = {
     locals,
@@ -53,7 +53,7 @@ function routeHandlers(root, locals = {}, env = process.env) {
     post: (route, handler) => { handlers[`POST ${route}`] = handler; },
     delete: (route, handler) => { handlers[`DELETE ${route}`] = handler; },
   };
-  registerAlgoTraderRoutes({ app, root, env });
+  registerAlgoTraderRoutes({ app, root, env, fetchImpl });
   return handlers;
 }
 
@@ -312,6 +312,45 @@ test('equity summary omits history on request and the history endpoint preserves
   const invalid = response();
   await handlers['GET /api/algo-trader/performance-history']({ query: { account: 'bogus' } }, invalid);
   assert.equal(invalid.statusCode, 400);
+});
+
+test('Equity and Smart account history load from Alpaca before local strategy snapshots exist', async t => {
+  const root = await fixture(t);
+  const equityId = 'equity-history-account';
+  const smartId = 'smart-history-account';
+  await writeCoordinatorState(root, 'REGULAR', {
+    account_id: equityId, universe: { tickers: [] }, entries_paused: true, entry_pause_reasons: [],
+  });
+  const env = {
+    ALPACA_EQUITY_API_KEY: 'equity-history-key',
+    ALPACA_EQUITY_API_SECRET: 'equity-history-secret',
+    ALPACA_EQUITY_ACCOUNT_ID: equityId,
+    ALPACA_SMART_API_KEY: 'smart-history-key',
+    ALPACA_SMART_API_SECRET: 'smart-history-secret',
+    ALPACA_SMART_ACCOUNT_ID: smartId,
+  };
+  const dates = ['2026-11-27T21:00:00Z', '2026-11-30T21:00:00Z'];
+  const fetchImpl = async (_url, options) => ({
+    ok: true,
+    json: async () => ({
+      timestamp: dates.map(value => Date.parse(value) / 1000),
+      equity: options.headers['APCA-API-KEY-ID'] === env.ALPACA_SMART_API_KEY ? [200, 202] : [100, 101],
+    }),
+  });
+  const handlers = routeHandlers(root, {}, env, fetchImpl);
+
+  for (const [account, latestEquity] of [['equity', 101], ['smart', 202]]) {
+    const summary = response();
+    await handlers['GET /api/algo-trader']({ query: { account } }, summary);
+    assert.equal(summary.statusCode, 200);
+    assert.equal(summary.body.performance.latest_snapshot.equity, latestEquity);
+    assert.equal(summary.body.performance.metrics.equity, latestEquity);
+
+    const history = response();
+    await handlers['GET /api/algo-trader/performance-history']({ query: { account } }, history);
+    assert.equal(history.statusCode, 200);
+    assert.deepEqual(history.body.history.map(point => point.equity), [latestEquity - (account === 'smart' ? 2 : 1), latestEquity]);
+  }
 });
 test('equity research payload includes the latest optimizer cycle and strategy discovery results', async t => {
   const root = await fixture(t);

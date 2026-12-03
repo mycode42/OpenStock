@@ -5,7 +5,7 @@ import pytest
 
 import scripts.install_launchd as launchd_installer
 from scripts.install_launchd import install
-from scripts.launchd_scheduler import due_jobs, parse_oncalendar, parse_timers, ready_jobs
+from scripts.launchd_scheduler import _command_argv, due_jobs, parse_oncalendar, parse_timers, ready_jobs
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -127,3 +127,12 @@ def test_npm_start_macos_setup_activates_the_installed_agents():
     assert "state = running" in setup
     assert "did not reach running state" in setup
     assert "Algo Trader daemons and the Eastern-time scheduler are active." in setup
+
+
+def test_scheduled_commands_keep_the_python_executable_for_launchd_exec():
+    root = Path("/Users/Trader/Open Stock/algo-trader")
+    python = str(root / ".venv" / "bin" / "python")
+
+    command = _command_argv("{PYTHON} -m smart.runner --submit", root, python)
+
+    assert command == [python, "-m", "smart.runner", "--submit"]

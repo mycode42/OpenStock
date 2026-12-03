@@ -16,6 +16,7 @@ const { LabError, ResearchLab } = require('../algo-trader/research-lab');
 const { buildDataStatus } = require('../algo-trader/data-status');
 const research = require('../algo-trader/research-control');
 const { buildMomentumPayload } = require('../algo-trader/momentum-paper');
+const { fetchAlpacaPortfolioHistory, mergePortfolioHistory } = require('../algo-trader/account-history');
 const { listSmartCandidates, createSmartCandidate, checkSmartPair, deleteSmartCandidate } = require('../algo-trader/smart-candidates');
 const { applySmartPairProposal } = require('../algo-trader/smart-pair-analysis');
 const execFileAsync = promisify(execFile);
@@ -119,7 +120,7 @@ async function readOptionsForEquity(root) {
     }
 }
 
-module.exports = function registerAlgoTraderRoutes({ app, root = require('../../lib/paths').algoTraderRoot(), now = () => new Date(), env = process.env }) {
+module.exports = function registerAlgoTraderRoutes({ app, root = require('../../lib/paths').algoTraderRoot(), now = () => new Date(), env = process.env, fetchImpl = fetch }) {
     app.get('/api/algo-trader/universe/:symbol/history', async (req, res) => {
         const symbol = String(req.params?.symbol || '').trim().toUpperCase();
         const range = String(req.query?.range || '1d');
@@ -248,12 +249,18 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
         try {
             let history;
             if (account === 'smart') {
-                const payload = await buildSmartPayload(root);
+                const payload = await buildSmartPayload(root, { env, fetchImpl });
                 history = payload.performance?.history || [];
             } else {
                 const state = await readCoordinatorState(root);
                 const accountId = safeObject(state.strategy_portfolio).account_id;
-                history = await readSnapshotHistory(path.join(root, 'data'), accountId);
+                const configuredAccountId = String(env.ALPACA_EQUITY_ACCOUNT_ID || '').trim();
+                const accountMatches = !accountId || !configuredAccountId || accountId === configuredAccountId;
+                const [snapshots, providerHistory] = await Promise.all([
+                    readSnapshotHistory(path.join(root, 'data'), accountId),
+                    accountMatches ? fetchAlpacaPortfolioHistory('equity', env, { fetchImpl }) : [],
+                ]);
+                history = mergePortfolioHistory(providerHistory, snapshots);
             }
             res.json({ history });
         } catch (error) {
@@ -293,9 +300,9 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
         }
         try {
             const payload = account === 'smart'
-                ? await buildSmartPayload(root, { includeHistory, env })
+                ? await buildSmartPayload(root, { includeHistory, env, fetchImpl })
                 : mergeOptionsIntoEquity(
-                    await buildPayload(root, { includeHistory, env }),
+                    await buildPayload(root, { includeHistory, env, fetchImpl }),
                     await readOptionsForEquity(root),
                 );
             res.json(payload);

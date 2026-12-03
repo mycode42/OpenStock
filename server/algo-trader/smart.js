@@ -5,6 +5,7 @@ const path = require('node:path');
 const { calculateMetrics, readSnapshotHistory } = require('./equity');
 const { readCoordinatorState, safeObject } = require('./io');
 const { readSmartSettings } = require('./smart-settings');
+const { fetchAlpacaPortfolioHistory, mergePortfolioHistory } = require('./account-history');
 const replay = require('../../algo-trader/smart/research/position_replay.json');
 
 const SMART_SETTINGS = Object.freeze({
@@ -118,14 +119,16 @@ function researchHistory(decisions) {
     })).reverse();
 }
 
-async function buildSmartPayload(root, { includeHistory = true, env = process.env } = {}) {
+async function buildSmartPayload(root, { includeHistory = true, env = process.env, fetchImpl = fetch } = {}) {
     const dataDir = path.join(root, 'data');
     const state = await readSmartState(dataDir);
     const liveSettings = await readSmartSettings(root);
     const decisions = Array.isArray(state?.decisions) ? state.decisions.filter(item => item && item.date) : [];
     const latest = decisions[decisions.length - 1] || null;
     const accountId = String(env.ALPACA_SMART_ACCOUNT_ID || '').trim();
-    const history = accountId ? await readSnapshotHistory(dataDir, accountId, { tradingMode: 'smart' }) : [];
+    const snapshots = accountId ? await readSnapshotHistory(dataDir, accountId, { tradingMode: 'smart' }) : [];
+    const providerHistory = await fetchAlpacaPortfolioHistory('smart', env, { fetchImpl });
+    const history = mergePortfolioHistory(providerHistory, snapshots);
     const coordinatorState = await readCoordinatorState(root).catch(() => ({}));
     const coordinatorMarketStatus = String(coordinatorState?.market_state || '').toUpperCase();
     const scanTime = Date.parse(state?.last_run_at || '');
