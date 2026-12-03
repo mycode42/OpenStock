@@ -11,13 +11,55 @@ if [[ ! -e "$ENV_FILE" ]]; then
     echo "Created empty $ENV_FILE; add paper credentials after OpenStock starts."
 fi
 
+PYTHON_CANDIDATES=()
+if [[ -n "${ALGO_PYTHON_BIN:-}" ]]; then
+    PYTHON_CANDIDATES+=("$ALGO_PYTHON_BIN")
+fi
+for command_name in python3.12 python3; do
+    if command -v "$command_name" >/dev/null 2>&1; then
+        PYTHON_CANDIDATES+=("$(command -v "$command_name")")
+    fi
+done
+
+# Versioned Homebrew installs can be present without their bin directory on PATH.
+if command -v brew >/dev/null 2>&1; then
+    brew_python_prefix="$(brew --prefix python@3.12 2>/dev/null || true)"
+    if [[ -n "$brew_python_prefix" ]]; then
+        PYTHON_CANDIDATES+=("$brew_python_prefix/bin/python3.12")
+    fi
+fi
+PYTHON_CANDIDATES+=(
+    /opt/homebrew/opt/python@3.12/bin/python3.12
+    /usr/local/opt/python@3.12/bin/python3.12
+    /Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12
+    /usr/local/bin/python3.12
+    /usr/bin/python3.12
+)
+
+PYTHON_BIN=""
+for candidate in "${PYTHON_CANDIDATES[@]}"; do
+    if [[ -x "$candidate" ]] && "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 12) else 1)' 2>/dev/null; then
+        PYTHON_BIN="$candidate"
+        break
+    fi
+done
+if [[ -z "$PYTHON_BIN" ]]; then
+    found_python=""
+    if command -v python3 >/dev/null 2>&1; then
+        found_python=" Found $(python3 --version 2>&1) at $(command -v python3)."
+    fi
+    echo "error: Python 3.12 is required but was not found.$found_python" >&2
+    echo "       Install Python 3.12, or set ALGO_PYTHON_BIN to its executable path, then rerun npm start." >&2
+    exit 1
+fi
+
 POETRY_VERSION="${POETRY_VERSION:-2.5.1}"
+POETRY_BIN_DIR="${POETRY_HOME:-$HOME/.local}/bin"
+export PATH="$POETRY_BIN_DIR:$PATH"
 if ! command -v poetry >/dev/null 2>&1; then
     command -v curl >/dev/null 2>&1 || { echo "error: curl is required to install Poetry." >&2; exit 1; }
-    command -v python3 >/dev/null 2>&1 || { echo "error: Python 3 is required to install Poetry." >&2; exit 1; }
     echo "Installing Poetry $POETRY_VERSION for the current user..."
-    curl -sSL https://install.python-poetry.org | python3 - --version "$POETRY_VERSION"
-    export PATH="$HOME/.local/bin:$PATH"
+    curl -sSL https://install.python-poetry.org | "$PYTHON_BIN" - --version "$POETRY_VERSION"
 fi
 
 poetry --version | grep -Eq 'version 2\.' || {
@@ -25,18 +67,6 @@ poetry --version | grep -Eq 'version 2\.' || {
     echo "       Set POETRY_VERSION to a supported 2.x version and rerun." >&2
     exit 1
 }
-
-PYTHON_BIN=""
-for candidate in python3.12 python3; do
-    if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 12) else 1)' 2>/dev/null; then
-        PYTHON_BIN="$(command -v "$candidate")"
-        break
-    fi
-done
-if [[ -z "$PYTHON_BIN" ]]; then
-    echo "error: Python 3.12 is required. Install Python 3.12 and rerun npm start." >&2
-    exit 1
-fi
 
 poetry env use "$PYTHON_BIN"
 poetry install --with ai,ml,research --no-interaction --no-ansi
