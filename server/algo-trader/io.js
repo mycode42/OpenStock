@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const Database = require('better-sqlite3');
+const { algoPythonCommand } = require('./python');
 
 function finite(value) {
     if (value === null || value === undefined || value === '') return null;
@@ -14,9 +15,8 @@ function safeObject(value) {
 }
 
 function runPythonJson(root, script, env = {}) {
-    const configuredPython = process.env.ALGO_TRADER_PYTHON;
-    const executable = configuredPython || 'poetry';
-    const args = configuredPython ? ['-c', script] : ['run', 'python', '-c', script];
+    const { executable, prefixArgs } = algoPythonCommand(root);
+    const args = [...prefixArgs, '-c', script];
     return new Promise((resolve, reject) => {
         execFile(executable, args, {
             cwd: root,

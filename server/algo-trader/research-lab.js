@@ -5,6 +5,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { execFile, spawn, spawnSync } = require('node:child_process');
 const STRATEGY_RULES = require('./strategy-rules.json');
+const { algoPythonCommand } = require('./python');
 const { promisify } = require('node:util');
 const execFileAsync = promisify(execFile);
 const { readJson } = require('./io');
@@ -450,9 +451,8 @@ class ResearchLab {
         const logFd = fs.openSync(logPath, 'a');
         const args = ['-m', 'options.research.lab_run', '--config', configPath, '--strategy', request.strategy,
             '--underlyings', request.underlyings.join(','), '--workers', '8', '--replay-only', '--live-config', liveConfigPath];
-        const configured = this.python;
-        const executable = configured || 'poetry';
-        const command = configured ? args : ['run', 'python', ...args];
+        const { executable, prefixArgs } = algoPythonCommand(this.root, this.python);
+        const command = [...prefixArgs, ...args];
         const child = this.spawnImpl(executable, command, {
             cwd: this.root,
             env: { ...process.env },
@@ -483,8 +483,8 @@ class ResearchLab {
         if (!Object.keys(overrides).length) return;
         if (this.checkProfiles) return this.checkProfiles(overrides);
         const script = path.join(this.root, 'scripts', 'lab_check_profile.py');
-        const executable = this.python || 'poetry';
-        const command = this.python ? [script] : ['run', 'python', script];
+        const { executable, prefixArgs } = algoPythonCommand(this.root, this.python);
+        const command = [...prefixArgs, script];
         const result = spawnSync(executable, command, { cwd: this.root, input: JSON.stringify(overrides), encoding: 'utf8', timeout: 60_000 });
         let errors = null;
         try { errors = JSON.parse(result.stdout || '').errors; } catch { errors = null; }
@@ -527,9 +527,8 @@ class ResearchLab {
         if (request.underlyings.length) args.push('--underlyings', request.underlyings.join(','));
         if (request.start) args.push('--start', request.start);
         if (request.end) args.push('--end', request.end);
-        const configured = this.python;
-        const executable = configured || 'poetry';
-        const command = configured ? args : ['run', 'python', ...args];
+        const { executable, prefixArgs } = algoPythonCommand(this.root, this.python);
+        const command = [...prefixArgs, ...args];
         const env = { ...process.env };
         if (Object.keys(overrides).length) env.ALGO_LAB_PARAMETER_OVERRIDES = overridesPath;
         const child = this.spawnImpl(executable, command, {
@@ -921,8 +920,8 @@ class ResearchLab {
         const request = JSON.stringify(keysByStrategy);
         if (this.registryLive?.request === request && Date.now() - this.registryLive.at < 60_000) return this.registryLive.values;
         const script = path.join(this.root, 'scripts', 'lab_live_parameters.py');
-        const executable = this.python || 'poetry';
-        const command = this.python ? [script, request] : ['run', 'python', script, request];
+        const { executable, prefixArgs } = algoPythonCommand(this.root, this.python);
+        const command = [...prefixArgs, script, request];
         let values = {};
         try {
             const { stdout } = await execFileAsync(executable, command, { cwd: this.root, timeout: 60_000, encoding: 'utf8' });

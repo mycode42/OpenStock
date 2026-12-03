@@ -14,6 +14,7 @@ const { cancelOpenOrder, placeLevelOrder, syncOpenOrders } = require('../lib/alp
 
 const NOW = new Date('2026-10-30T10:00:00Z');
 const SMART_CHART_NOW = new Date('2026-12-03T22:00:00Z');
+const PAPER_ENV = { ALPACA_MANUAL_BASE_URL: 'https://paper-api.alpaca.markets/v2' };
 
 function makeDb(t) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openstock-demo-mode-'));
@@ -87,7 +88,7 @@ test('a marketable demo order fills on the next status check and updates the pos
     seedDemoWatchlist(db, NOW);
     const broker = createDemoBroker({ now: () => NOW, ordersEnabled: true });
     const tesla = db.prepare(`SELECT id FROM alpaca_alert_levels WHERE price_usd = 396`).get();
-    const { order } = await placeLevelOrder({ db, client: broker, levelId: tesla.id, amountUsd: 1000, now: () => NOW });
+    const { order } = await placeLevelOrder({ db, client: broker, levelId: tesla.id, amountUsd: 1000, env: PAPER_ENV, now: () => NOW });
     assert.equal(order.status, 'NEW');
     await syncOpenOrders({ db, client: broker, now: () => NOW });
     const filled = db.prepare('SELECT status, filled_qty, filled_avg_price_usd FROM alpaca_orders WHERE id = ?').get(order.id);
@@ -101,7 +102,7 @@ test('a resting demo order can be cancelled and then reads as cancelled', async 
     seedDemoWatchlist(db, NOW);
     const broker = createDemoBroker({ now: () => NOW, ordersEnabled: true });
     const level = db.prepare('SELECT id FROM alpaca_alert_levels WHERE price_usd = 124').get();
-    const { order } = await placeLevelOrder({ db, client: broker, levelId: level.id, amountUsd: 500, now: () => NOW });
+    const { order } = await placeLevelOrder({ db, client: broker, levelId: level.id, amountUsd: 500, env: PAPER_ENV, now: () => NOW });
     await cancelOpenOrder({ db, client: broker, orderId: order.id });
     await syncOpenOrders({ db, client: broker, now: () => NOW });
     assert.equal(db.prepare('SELECT status FROM alpaca_orders WHERE id = ?').get(order.id).status, 'CANCELED');
@@ -125,10 +126,10 @@ test('a restarted demo keeps its filled positions and can still cancel an open o
     seedDemoWatchlist(db, LATER);
     const broker = createDemoBroker({ now: () => LATER, ordersEnabled: true });
     const tesla = db.prepare('SELECT id FROM alpaca_alert_levels WHERE price_usd = 396').get();
-    await placeLevelOrder({ db, client: broker, levelId: tesla.id, amountUsd: 1000, now: () => LATER });
+    await placeLevelOrder({ db, client: broker, levelId: tesla.id, amountUsd: 1000, env: PAPER_ENV, now: () => LATER });
     await syncOpenOrders({ db, client: broker, now: () => LATER });
     const resting = db.prepare('SELECT id FROM alpaca_alert_levels WHERE price_usd = 124').get();
-    const { order } = await placeLevelOrder({ db, client: broker, levelId: resting.id, amountUsd: 500, now: () => LATER });
+    const { order } = await placeLevelOrder({ db, client: broker, levelId: resting.id, amountUsd: 500, env: PAPER_ENV, now: () => LATER });
 
     const restarted = createDemoBroker({ now: () => LATER, ordersEnabled: true, storedOrders: db.prepare(STORED_ORDER_COLUMNS).all() });
     const positions = await restarted.getPositions();

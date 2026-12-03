@@ -6,20 +6,20 @@ OpenStock reads `.env` in the repository root by default. The first `npm start` 
 
 | Variable | Runtime default | Purpose |
 |---|---|---|
-| **ALPACA_MANUAL_API_KEY** / **ALPACA_MANUAL_API_SECRET** | empty | Credentials for Dashboard quotes and manual orders. For the recommended new setup, copy the Equity paper key and secret here to share that account. If either is missing, `npm start` creates `.env` if needed and exits with setup instructions. |
-| **ALPACA_MANUAL_BASE_URL** | https://paper-api.alpaca.markets/v2 | Trading endpoint. Paper is the code default when unset. |
+| **ALPACA_MANUAL_API_KEY** / **ALPACA_MANUAL_API_SECRET** | empty | Credentials for Dashboard quotes and manual orders. The manual account is separate from Algo Trader paper accounts. If either is missing, `npm start` creates `.env` if needed and exits with setup instructions. |
+| **ALPACA_MANUAL_BASE_URL** | https://api.alpaca.markets/v2 | Manual account Trading API endpoint. Live is the default when unset; set the paper URL explicitly to use paper credentials. |
 | **ALPACA_DATA_FEED** | sip | Preferred Alpaca stock-data feed; IEX may be used when SIP access is denied. |
 | **ALPACA_ALLOW_LIVE** | unset | Must be 1 to authorize live order actions. |
 | **OPENSTOCK_ORDER_TOKEN** | empty | Additional authorization for live orders. Keep it private. |
 | **ORDER_NOTIONAL_USD** | 250 | Default amount requested for a manual BUY limit order. |
 
-The checked-in .env.example currently sets ALPACA_MANUAL_BASE_URL to the live Alpaca endpoint. Change it to https://paper-api.alpaca.markets/v2 and use paper credentials unless you deliberately want live trading. OpenStock's three Algo Trader paper accounts are Equity (including Options), Smart, and Momentum. For the recommended shared setup, copy the Equity key and secret into the manual fields too, so the Dashboard and manual orders share Equity without requiring a fourth paper account. To keep Dashboard/manual activity truly separate, configure its own credentials and endpoint. Live orders also require ALPACA_ALLOW_LIVE=1 and the order token, are limit-only, and have a $100,000 per-order and $300,000 per-UTC-day cap.
+The manual/Dashboard account defaults to the live Alpaca endpoint and uses its own credentials. The three Algo Trader accounts remain paper: Equity (including Options), Smart, and Momentum. To use Equity paper for the Dashboard too, set ALPACA_MANUAL_BASE_URL to https://paper-api.alpaca.markets/v2 and copy the Equity key and secret into the manual fields. Selecting the live endpoint does not authorize orders: live orders also require ALPACA_ALLOW_LIVE=1 and the order token, are limit-only, and have a $100,000 per-order and $300,000 per-UTC-day cap.
 
-The Dashboard uses the credentials in ALPACA_MANUAL_API_KEY and ALPACA_MANUAL_API_SECRET. For the recommended shared setup, set them to the same pair as ALPACA_EQUITY_API_KEY and ALPACA_EQUITY_API_SECRET. An account ID is not required.
+The Dashboard uses the credentials in ALPACA_MANUAL_API_KEY and ALPACA_MANUAL_API_SECRET. Keep them separate from the Algo Trader's ALPACA_EQUITY_* paper credentials unless you explicitly set the manual endpoint to paper and choose to share that account. An account ID is not required.
 
 ## Optional Algo Trader accounts
 
-Keep all Algo Trader endpoints on Alpaca paper. The default setup copies the Equity credentials into the manual Dashboard fields; use distinct manual credentials only when a separate Dashboard account is intended:
+Keep all Algo Trader endpoints on Alpaca paper. Configure their credentials separately from the manual/Dashboard account:
 
 | Variables | Use |
 |---|---|

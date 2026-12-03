@@ -48,7 +48,7 @@ const post = (base, url, headers, body) => fetch(base + url, {
 });
 
 test('preview returns the plan, and submit needs explicit confirmation', async t => {
-    withEnv(t, { ALPACA_MANUAL_BASE_URL: undefined });
+    withEnv(t, { ALPACA_MANUAL_BASE_URL: 'https://paper-api.alpaca.markets/v2' });
     const { base, levelId, client } = await fixture(t);
     const headers = {};
     const preview = await post(base, `/api/alpaca/alert-levels/${levelId}/orders`, headers, { preview: true });
@@ -64,7 +64,7 @@ test('preview returns the plan, and submit needs explicit confirmation', async t
 });
 
 test('config endpoint reports paper mode and never returns the token', async t => {
-    withEnv(t, { ALPACA_MANUAL_BASE_URL: undefined });
+    withEnv(t, { ALPACA_MANUAL_BASE_URL: 'https://paper-api.alpaca.markets/v2' });
     const { base } = await fixture(t);
     const text = await (await fetch(`${base}/api/alpaca/orders/config`)).text();
     const body = JSON.parse(text);
@@ -72,7 +72,7 @@ test('config endpoint reports paper mode and never returns the token', async t =
 });
 
 test('real-order switch needs the order token, a boolean, and a BUY budget', async t => {
-    withEnv(t, { ALPACA_MANUAL_BASE_URL: undefined });
+    withEnv(t, { ALPACA_MANUAL_BASE_URL: 'https://paper-api.alpaca.markets/v2' });
     const { base, levelId } = await fixture(t);
     const put = (headers, body) => fetch(`${base}/api/alpaca/alert-levels/${levelId}/order`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json', origin: base, ...headers }, body: JSON.stringify(body),
@@ -109,7 +109,7 @@ test('live orders need ALPACA_ALLOW_LIVE and the order token; paper needs neithe
     });
     assert.equal(enable.status, 401, 'switching real orders on for live needs the token');
 
-    delete process.env.ALPACA_MANUAL_BASE_URL;
+    process.env.ALPACA_MANUAL_BASE_URL = 'https://paper-api.alpaca.markets/v2';
     delete process.env.ALPACA_ALLOW_LIVE;
     assert.equal((await preview({})).status, 200, 'paper needs no token');
 });

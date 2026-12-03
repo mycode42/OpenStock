@@ -20,7 +20,6 @@ export function createAlgoTrader({ request, charts }) {
     const historyInFlight = new Set();
     const historyLoaded = new Set();
     const historyLoadedThrough = {};
-    const historyAttempted = new Set();
     const historyErrors = {};
     const smartStockCharts = { SPCX: null, ANT: null };
     const smartStockChartCache = new Map();
@@ -198,6 +197,11 @@ export function createAlgoTrader({ request, charts }) {
         snapshots[mode] = data;
         errors[mode] = '';
         if (mode === accountMode) { forceAccountSkeleton = false; render(); }
+        if (!previous && ['equity', 'smart'].includes(mode) && data.strategy_performance?.status === 'partial') {
+            window.setTimeout(() => {
+                if (!document.hidden) void loadAccount(mode, { silent: true, loadHistory: true });
+            }, 1500);
+        }
         if (mode === 'smart' && mode === accountMode) void loadSmartStockCharts();
         // The research page reads only the research archive and the demo flag, so repaint only when those change.
         const researchChanged = !previous || previous.demo_mode !== data.demo_mode
@@ -206,7 +210,7 @@ export function createAlgoTrader({ request, charts }) {
         if (loadHistory && ['equity', 'smart'].includes(mode)) {
             const latestAt = data.performance?.latest_snapshot?.timestamp || '';
             const refresh = historyLoaded.has(mode) && latestAt > (historyLoadedThrough[mode] || '');
-            const initial = !historyLoaded.has(mode) && !historyAttempted.has(mode);
+            const initial = !historyLoaded.has(mode);
             if (refresh || initial) window.requestAnimationFrame(() => { void loadPerformanceHistory(mode, { refresh }); });
         }
     }
@@ -214,7 +218,6 @@ export function createAlgoTrader({ request, charts }) {
     async function loadPerformanceHistory(mode, { refresh = false } = {}) {
         if (!['equity', 'smart'].includes(mode) || (historyLoaded.has(mode) && !refresh) || historyInFlight.has(mode)) return;
         historyInFlight.add(mode);
-        historyAttempted.add(mode);
         historyErrors[mode] = '';
         if (mode === accountMode) render();
         let payload = null;
@@ -487,7 +490,6 @@ export function createAlgoTrader({ request, charts }) {
                 render();
             }
         } else if (button.dataset.action === 'retry-history') {
-            historyAttempted.delete(accountMode);
             historyErrors[accountMode] = '';
             void loadPerformanceHistory(accountMode);
         } else if (button.dataset.action === 'retry-stock-history') {

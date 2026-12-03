@@ -6,7 +6,7 @@ function hasAlpacaCredentials(env = process.env) {
 function detectDemoSetup({ env = process.env } = {}) {
     const alpacaConfigured = hasAlpacaCredentials(env);
     const demoMode = String(env.OPENSTOCK_DEMO_MODE || '').trim() === '1';
-    const baseUrl = String(env.ALPACA_MANUAL_BASE_URL || 'https://paper-api.alpaca.markets/v2').trim().replace(/\/$/, '');
+    const baseUrl = String(env.ALPACA_MANUAL_BASE_URL || 'https://api.alpaca.markets/v2').trim().replace(/\/$/, '');
     const accountMode = baseUrl === 'https://paper-api.alpaca.markets/v2' ? 'paper' : 'live';
     const setup = [];
     if (!alpacaConfigured && !demoMode) setup.push('Add Alpaca API credentials to .env');

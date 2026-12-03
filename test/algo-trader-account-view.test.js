@@ -25,6 +25,62 @@ test('Smart stock chart ranges filter the fetched history to the selected window
     assert.deepEqual(stockChartPoints(history, 'ALL').map(point => point.price), [90, 95, 100, 101, 102]);
 });
 
+test('Equity and Smart history are retried automatically after an early startup failure', async t => {
+    const previousDocument = global.document;
+    const previousWindow = global.window;
+    const delayed = [];
+    global.document = {
+        baseURI: 'http://localhost/',
+        hidden: false,
+        getElementById: () => null,
+        addEventListener() {},
+    };
+    global.window = {
+        location: { hash: '', search: '' },
+        requestAnimationFrame(callback) { callback(); },
+        setTimeout(callback) { delayed.push(callback); return delayed.length; },
+    };
+    t.after(() => {
+        if (previousDocument === undefined) delete global.document;
+        else global.document = previousDocument;
+        if (previousWindow === undefined) delete global.window;
+        else global.window = previousWindow;
+    });
+
+    const { createAlgoTrader } = await import(pathToFileURL(path.join(__dirname, '..', 'www', 'modules', 'algo-trader.js')).href);
+    let historyRequests = 0;
+    let accountRequests = 0;
+    const request = async (url, _options, onError) => {
+        if (url.startsWith('/algo-trader?account=')) {
+            accountRequests += 1;
+            return {
+                account: {},
+                performance: { history: [], latest_snapshot: { timestamp: '2026-12-03T20:00:00Z' } },
+                strategy_performance: { status: accountRequests === 1 ? 'partial' : 'ready' },
+            };
+        }
+        if (url.startsWith('/algo-trader/performance-history?')) {
+            historyRequests += 1;
+            if (historyRequests === 1) {
+                onError?.('Algo Trader setup is still initializing');
+                return null;
+            }
+            return { history: [{ timestamp: '2026-12-03T20:00:00Z', equity: 100_000 }] };
+        }
+        return null;
+    };
+    const page = createAlgoTrader({ request, charts: {} });
+
+    await page.load();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(delayed.length, 1);
+    delayed.shift()();
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.equal(accountRequests, 2);
+    assert.equal(historyRequests, 2);
+});
+
 test('Smart account checks one selected pair and shows its result without candidate history', async () => {
     if (!renderAccountPage) {
         ({ renderAccountPage } = await import(pathToFileURL(path.join(__dirname, '..', 'www', 'modules', 'algo-trader', 'account-view.js')).href));

@@ -3,7 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ensureEnvFile, shouldStartAlgoSetup, configuredEnvironment } = require('../scripts/start-production');
+const { ensureEnvFile, shouldStartAlgoSetup, wslStartInvocation, withWslEnvironment, configuredEnvironment } = require('../scripts/start-production');
 
 test('production start provisions Algo Trader only on supported non-CI hosts', () => {
     assert.equal(shouldStartAlgoSetup({}, 'darwin'), true);
@@ -12,6 +12,18 @@ test('production start provisions Algo Trader only on supported non-CI hosts', (
     assert.equal(shouldStartAlgoSetup({ CI: 'true' }, 'darwin'), false);
     assert.equal(shouldStartAlgoSetup({ CI: '1' }, 'linux'), false);
     assert.equal(shouldStartAlgoSetup({ OPENSTOCK_SKIP_ALGO_SETUP: '1' }, 'darwin'), false);
+    assert.equal(shouldStartAlgoSetup({ OPENSTOCK_SKIP_ALGO_SETUP: '1' }, 'win32'), false);
+});
+
+test('Windows production start delegates the whole app to WSL', () => {
+    assert.deepEqual(wslStartInvocation('/mnt/c/Users/Trader/OpenStock'), {
+        command: 'wsl.exe',
+        args: ['--cd', '/mnt/c/Users/Trader/OpenStock', '--', 'bash', 'scripts/start-wsl.sh'],
+    });
+    const env = withWslEnvironment({ WSLENV: 'CUSTOM', PORT: '3030' });
+    assert.equal(env.WSLENV.includes('CUSTOM'), true);
+    assert.equal(env.WSLENV.includes('PORT'), true);
+    assert.equal(env.WSLENV.includes('OPENSTOCK_CONFIG_FILE/p'), true);
 });
 
 test('first production start creates only an empty private env file and never overwrites it', t => {

@@ -63,9 +63,16 @@ POETRY_VERSION="${POETRY_VERSION:-2.5.1}"
 POETRY_BIN_DIR="${POETRY_HOME:-$HOME/.local}/bin"
 export PATH="$POETRY_BIN_DIR:$PATH"
 if ! command -v poetry >/dev/null 2>&1; then
-    command -v curl >/dev/null 2>&1 || { echo "error: curl is required to install Poetry." >&2; exit 1; }
+    if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+        echo "error: curl or wget is required to install Poetry." >&2
+        exit 1
+    fi
     echo "Installing Poetry $POETRY_VERSION for the current user..."
-    curl -sSL https://install.python-poetry.org | "$PYTHON_BIN" - --version "$POETRY_VERSION"
+    if command -v curl >/dev/null 2>&1; then
+        curl -sSL https://install.python-poetry.org | "$PYTHON_BIN" - --version "$POETRY_VERSION"
+    else
+        wget -qO- https://install.python-poetry.org | "$PYTHON_BIN" - --version "$POETRY_VERSION"
+    fi
 fi
 
 poetry --version | grep -Eq 'version 2\.' || {
@@ -95,10 +102,20 @@ fi
 
 case "$(uname -s)" in
     Linux)
+        if [[ "${OPENSTOCK_WSL:-}" == "1" ]]; then
+            echo "WSL detected: Algo Trader services will run under the npm start supervisor."
+            exit 0
+        fi
         poetry run python scripts/install_units.py
         systemctl --user daemon-reload
         systemctl --user enable equity.service options.service
-        systemctl --user enable smart.timer momentum-paper.timer health.timer options-history-capture.timer alpaca-equity-history-backfill.timer rotate-logs.timer
+        systemctl --user enable smart.timer momentum-paper.timer health.timer equity-research.timer options-history-capture.timer alpaca-equity-history-backfill.timer rotate-logs.timer
+        if [[ "${OPENSTOCK_ENABLE_LLM_TIMERS:-}" == "1" ]]; then
+            systemctl --user enable llm-driven.timer llm-digest.timer
+        fi
+        if [[ "${OPENSTOCK_ENABLE_THETA_TIMER:-}" == "1" ]]; then
+            systemctl --user enable theta-pipeline.timer
+        fi
         for unit in equity.service options.service; do
             if systemctl --user is-active --quiet "$unit"; then
                 systemctl --user restart "$unit"
@@ -106,9 +123,34 @@ case "$(uname -s)" in
                 systemctl --user start "$unit"
             fi
         done
-        systemctl --user start smart.timer momentum-paper.timer health.timer options-history-capture.timer rotate-logs.timer
+        systemctl --user start smart.timer momentum-paper.timer health.timer equity-research.timer options-history-capture.timer rotate-logs.timer
+        systemctl --user start smart.service
         systemctl --user start alpaca-equity-history-backfill.timer
         systemctl --user start --no-block alpaca-equity-history-backfill.service
+        if [[ "${OPENSTOCK_ENABLE_LLM_TIMERS:-}" == "1" ]]; then
+            systemctl --user start llm-driven.timer llm-digest.timer
+        fi
+        if [[ "${OPENSTOCK_ENABLE_THETA_TIMER:-}" == "1" ]]; then
+            systemctl --user start theta-pipeline.timer
+        fi
+        for unit in equity.service options.service smart.timer momentum-paper.timer health.timer equity-research.timer options-history-capture.timer alpaca-equity-history-backfill.timer rotate-logs.timer; do
+            if ! systemctl --user is-active --quiet "$unit"; then
+                echo "error: Algo Trader unit did not become active: $unit" >&2
+                systemctl --user status --no-pager "$unit" >&2 || true
+                exit 1
+            fi
+        done
+        for unit in llm-driven.timer llm-digest.timer theta-pipeline.timer; do
+            case "$unit" in
+                llm-*.timer) [[ "${OPENSTOCK_ENABLE_LLM_TIMERS:-}" == "1" ]] || continue ;;
+                theta-pipeline.timer) [[ "${OPENSTOCK_ENABLE_THETA_TIMER:-}" == "1" ]] || continue ;;
+            esac
+            if ! systemctl --user is-active --quiet "$unit"; then
+                echo "error: enabled Algo Trader timer did not become active: $unit" >&2
+                systemctl --user status --no-pager "$unit" >&2 || true
+                exit 1
+            fi
+        done
         echo "Algo Trader daemons and core timers are active. Account jobs wait safely for their paper credentials."
         ;;
     Darwin)
@@ -122,6 +164,13 @@ case "$(uname -s)" in
                 launchctl kickstart -k "$domain/$label"
             else
                 launchctl bootstrap "$domain" "$plist"
+            fi
+        done
+        for name in equity options scheduler; do
+            label="com.openstock.algo.$name"
+            if ! launchctl print "$domain/$label" >/dev/null 2>&1; then
+                echo "error: Algo Trader LaunchAgent did not load: $label" >&2
+                exit 1
             fi
         done
         echo "Algo Trader daemons and the Eastern-time scheduler are active. Account jobs wait safely for their paper credentials."

@@ -313,11 +313,11 @@ def _reconcile_broker_state(portfolio: dict, broker, store, state_path: Path, wi
             journal_path=state_path,
             exact_entry_orders=orders.exact_entry_orders,
             exact_incident_orders=orders.exact_incident_orders,
-            regular_session=window.name == "regular",
+            regular_session=getattr(window, "name", None) == "regular",
             history_complete=orders.history_complete,
         )
         _restore_pre_submit_exit_intents(portfolio, positions, open_orders)
-        store.save(window.name.upper(), portfolio)
+        store.save(str(getattr(window, "name", "closed")).upper(), portfolio)
         checked_monotonic = time.monotonic()
         startup_verified = report["status"] == "verified"
         if startup_verified:
@@ -764,11 +764,29 @@ def run_loop(
                         LOG.exception("[MOMENTUM] Equity snapshot failed; Algo coordinator continues")
                 if window is None:
                     last_window_name = None
+                    account = broker.account()
+                    broker_account_id = str(account.get("id") or account.get("account_number") or "")
+                    if not broker_account_id:
+                        raise AlgoAccountMismatchError("Alpaca omitted the Algo broker account ID")
+                    persisted_account_id = portfolio.get("account_id")
+                    if persisted_account_id and persisted_account_id != broker_account_id:
+                        raise AlgoAccountMismatchError(
+                            "Persisted Algo strategy state belongs to a different paper account"
+                        )
+                    portfolio["account_id"] = broker_account_id
+                    retry_seconds = max(15, int(get_algo_execution_settings().get("universe_retry_seconds", 300)))
+                    if (
+                        last_reconciliation_monotonic is None
+                        or time.monotonic() - last_reconciliation_monotonic >= retry_seconds
+                    ):
+                        last_reconciliation_monotonic = _reconcile_broker_state(
+                            portfolio, broker, store, state_path, window=None,
+                        )
                     store.save("CLOSED", portfolio)
                     if last_intraday_snapshot_attempt is None or time.monotonic() - last_intraday_snapshot_attempt >= INTRADAY_SNAPSHOT_INTERVAL_SECONDS:
                         last_intraday_snapshot_attempt = time.monotonic()
                         try:
-                            _capture_equity_snapshot("intraday", now, broker.account(), broker)
+                            _capture_equity_snapshot("intraday", now, account, broker)
                         except Exception:
                             LOG.exception("[ALGO] off-hours equity snapshot failed; loop continues")
                     if not STOP and (max_cycles is None or cycle < max_cycles):

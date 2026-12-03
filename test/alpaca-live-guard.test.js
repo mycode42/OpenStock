@@ -36,6 +36,10 @@ test('a live account refuses orders until ALPACA_ALLOW_LIVE=1 is set', async t =
     const db = makeDb(t);
     const levelId = seedLevel(db);
     await assert.rejects(
+        orders.placeLevelOrder({ db, client: fakeClient(), levelId, env: {}, dryRun: true, amountUsd: 250 }),
+        error => error.status === 403 && /ALPACA_ALLOW_LIVE=1/.test(error.message),
+    );
+    await assert.rejects(
         orders.placeLevelOrder({ db, client: fakeClient(), levelId, env: LIVE, dryRun: true, amountUsd: 250 }),
         error => error.status === 403 && /ALPACA_ALLOW_LIVE=1/.test(error.message),
     );
@@ -101,7 +105,10 @@ test('live orders stop at $300,000 per UTC day; paper orders are not counted', a
         error => error.status === 400 && /daily limit/.test(error.message),
     );
     for (let i = 0; i < 4; i += 1) {
-        await orders.placeLevelOrder({ db, client, levelId: seedLevel(db), env: {}, amountUsd: 100000 });
+        await orders.placeLevelOrder({
+            db, client, levelId: seedLevel(db),
+            env: { ALPACA_MANUAL_BASE_URL: 'https://paper-api.alpaca.markets/v2' }, amountUsd: 100000,
+        });
     }
     assert.equal(client.submitted.length, 7);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM alpaca_orders WHERE mode='live'").get().n, 3);

@@ -31,3 +31,27 @@ def test_rendered_units_have_no_placeholders_or_root_settings(tmp_path):
 def test_default_python_is_the_running_interpreter(tmp_path):
     text = install(target=tmp_path)[0].read_text(encoding="utf-8")
     assert f"ExecStart={sys.executable} " in text
+
+
+def test_smart_timer_runs_once_immediately_when_activated(tmp_path):
+    install(target=tmp_path, python="/venv/bin/python")
+    text = (tmp_path / "smart.timer").read_text(encoding="utf-8")
+    assert "OnActiveSec=1s" in text
+
+
+def test_production_setup_starts_every_core_timer():
+    setup = (ROOT / "scripts" / "setup.sh").read_text(encoding="utf-8")
+    enabled = next(line for line in setup.splitlines() if "systemctl --user enable" in line and ".timer" in line)
+    started = next(line for line in setup.splitlines() if "systemctl --user start" in line and ".timer" in line)
+
+    for timer in (
+        "smart.timer", "momentum-paper.timer", "health.timer", "equity-research.timer",
+        "options-history-capture.timer", "alpaca-equity-history-backfill.timer", "rotate-logs.timer",
+    ):
+        assert timer in enabled
+        if timer != "alpaca-equity-history-backfill.timer":
+            assert timer in started
+
+    assert "systemctl --user start alpaca-equity-history-backfill.timer" in setup
+    assert "systemctl --user start --no-block alpaca-equity-history-backfill.service" in setup
+    assert "systemctl --user start smart.service" in setup

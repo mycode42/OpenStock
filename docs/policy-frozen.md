@@ -8,7 +8,7 @@ Enforcement: `algo-trader/tests/policy/test_gate_freeze.py` extracts every rejec
 
 - **Limit orders only, with separate bands.** Exits use `execution.marketable_limit_band_bps` (25) and protective stops use `execution.protective_limit_band_bps` (50).
 - **Orders are limit orders only.** Entries, exits, protective closes, and flattens are limit orders. A market order is refused before any broker call. Marketable limits are priced `execution.marketable_limit_band_bps` (default 25) through the live bid or ask.
-- **Paper is the default.** The Algo sleeves and OpenStock's manual account default to the paper URL. Setting `ALPACA_*_BASE_URL` overrides it.
+- **Algo strategy accounts default to paper.** The manual/Dashboard account defaults to the live URL; set `ALPACA_MANUAL_BASE_URL` to paper to override it. Live orders still require `ALPACA_ALLOW_LIVE=1` and the order token.
 - **Real-order changes are confirmed in the UI.** Switching real orders on asks for a USD budget (BUY) or a confirmation (SELL). The web app has no order preview.
 - **Live trading is an explicit opt-in.** Any non-paper endpoint needs `ALPACA_ALLOW_LIVE=1`. Live manual orders and turning real orders on also need `OPENSTOCK_ORDER_TOKEN`.
 - **Per-order cap.** No single order may exceed $100,000 of notional value, on paper or live.
@@ -67,9 +67,10 @@ These are the rules that still reject or suppress, grouped. The exact messages a
 
 - **2026-11-11, one-shot real orders.** At Andreas's explicit request, a real order on an alert level is spent when the level fires. The level's real order is cleared once it has fired, whether or not the order request succeeded. Setting a real order again needs the order token. This adds no gate message.
 
-- **2026-11-11, live manual account (superseded 2026-12-03).** The OpenStock manual account was configured to use the live Alpaca endpoint, opted in with `ALPACA_ALLOW_LIVE=1` and the order token, while Algo Trader accounts stayed on paper.
+- **2026-11-11, live manual account (superseded 2026-12-03).** The OpenStock manual account was configured to use the live Alpaca endpoint and opted in with `ALPACA_ALLOW_LIVE=1` and the order token, while Algo Trader accounts stayed on paper.
 
-- **2026-12-03, Dashboard account default updated.** At Andreas's request, the recommended new-install setup uses the Equity paper account for the Dashboard/manual account too: copy the Equity key and secret into the manual credential fields. This keeps the configured Algo Trader allocation to three paper accounts (Equity/Options, Smart, Momentum) without implementing an automatic credential fallback. A separate manual account remains an option; use its own credentials and endpoint, including a live account when truly separate Dashboard trading is desired. The live-order safeguards still apply.
+- **2026-12-03, Dashboard account default updated (superseded later the same day).** The recommended new-install setup briefly used the Equity paper account for the Dashboard/manual account too. This was superseded by the separate live manual-account default below.
+- **2026-12-03, separate live manual account default.** At Andreas's request, new installs default `ALPACA_MANUAL_BASE_URL` to the live Alpaca endpoint and keep manual credentials separate from Equity, Smart, and Momentum paper accounts. Selecting the live endpoint does not authorize orders: live order submission remains blocked until `ALPACA_ALLOW_LIVE=1` and the order token are configured. Limit-only execution and the existing order and daily caps remain active.
 
 - **2026-11-11, momentum paper book.** At Andreas's explicit request, a quarterly cross-sectional momentum book (top five by six-month momentum, equal weight) runs on its own paper account (`ALPACA_MOMENTUM_*`), never the algo account. It is dry run by default; `--submit` places orders once per quarter. Exits and trims are marketable limits; buys rest at the bid. Orders pass the existing per-order cap. The book is research on paper and has no live capital.
 

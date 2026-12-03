@@ -4,7 +4,7 @@ Part of the [OpenStock production quick start](../../README.md#production-web-ap
 
 ## Requirements
 
-Node.js 22 or newer, Python 3.12–3.14, Poetry 2.x, and a C/C++ compiler toolchain for the optional Cython performance extensions. Automatic services are supported on Linux with systemd and macOS with launchd. Setup accepts a supported Python version from PATH or common Homebrew/Python.org locations. For a custom install, set `ALGO_PYTHON_BIN` to its executable path when running `npm start`. Poetry 2.x is installed for the current user if missing; no sudo is used.
+Node.js 22 or newer, Python 3.12–3.14, Poetry 2.x, and a C/C++ compiler toolchain for the optional Cython performance extensions. Automatic services are supported on Linux with systemd and macOS with launchd. Windows runs the entire app inside WSL 2, so Python, Node, Poetry, the web app, and Algo services stay in one Linux environment. Setup accepts a supported Python version from PATH or common Homebrew/Python.org locations. For a custom install, set `ALGO_PYTHON_BIN` to its executable path when running `npm start`. Poetry 2.x is installed for the current user if missing; no sudo is used.
 
 ## One-command production setup
 
@@ -13,13 +13,17 @@ From the repository root, install Node dependencies and start the production app
     npm ci
     npm start
 
-On a fresh setup, the first `npm start` creates a private root `.env` if needed and exits when the manual Alpaca credentials are missing. Add the Dashboard's paper key and secret, then run `npm start` again. That start launches the website, initializes the empty coordinator database, and sets up Algo Trader. It also starts an idempotent Alpaca daily-bar backfill using the Dashboard account's read-only data credentials. Existing `.env` files are preserved. CI does not launch persistent services.
+On a fresh setup, the first `npm start` creates a private root `.env` and exits so you can add your paper account credentials. Run `npm start` again to launch the website, initialize the coordinator database, and set up Algo Trader. An existing `.env` is preserved; services start and wait safely when their own account credentials are not configured yet. Setup runs again on each `npm start`, ensuring the services and timers are enabled and started. CI does not launch persistent services.
 
-On Linux, setup installs user-level systemd units and starts the Equity and Options daemons plus Smart, Momentum paper, health, options-history, Alpaca history-backfill, and log-rotation timers. On macOS it renders and bootstraps three LaunchAgents: Equity, Options, and the Eastern-time scheduler. Strategy daemons wait safely for their paper credentials, and account-dependent timer jobs are skipped until those credentials are available.
+On Linux, setup installs user-level systemd units and starts the Equity and Options daemons plus Smart, Momentum paper, health, Equity Research, options-history, Alpaca history-backfill, and log-rotation timers. It verifies that each core service and timer is active. On macOS it renders and bootstraps three LaunchAgents: Equity, Options, and the Eastern-time scheduler, then verifies they loaded. Strategy daemons wait safely for their paper credentials, and account-dependent timer jobs are skipped until those credentials are available.
 
 Configure separate Equity, Smart, and Momentum paper-account credentials in `.env` before startup so those services can connect. Equity and Options share an account; Smart and Momentum use their own accounts. Optional LLM timers remain disabled. ThetaData is optional and can be configured from the Research page. If Algo setup fails, the website stays available; resolve the setup error and rerun `npm start`.
 
 To run only the website, use OPENSTOCK_SKIP_ALGO_SETUP=1 npm start. For Demo mode, use npm run demo; Demo does not install or start production services.
+
+## Windows with WSL 2
+
+Install WSL 2 and an Ubuntu distribution once (`wsl --install` from PowerShell, then finish Ubuntu's first launch). From the Windows checkout, PowerShell `npm start` delegates the whole app to WSL. The first WSL start installs Node 22 and Linux npm dependencies, then runs the same Linux dependency setup and starts the Equity and Options daemons plus the New York time scheduler. Python 3.12–3.14 and the C/C++ build tools must be available inside WSL; Ubuntu 24.04 is a suitable base. Keep the `npm start` window open while using OpenStock so the WSL services and timers stay active. The Windows checkout remains the source for PowerShell `git pull` and the WSL app. PowerShell `npm ci` is not needed; the WSL launcher installs Linux dependencies automatically.
 
 ## Environment
 

@@ -31,7 +31,7 @@ from runtime.credentials import missing_credentials  # noqa: E402
 WEEKDAYS = {"Mon": 0, "Tue": 1, "Wed": 2, "Thu": 3, "Fri": 4, "Sat": 5, "Sun": 6}
 ET = ZoneInfo("America/New_York")
 OPTIONAL_LLM = {"equity-research", "llm-driven", "llm-digest"}
-STARTUP_JOBS = {"alpaca-equity-history-backfill", "theta-pipeline"}
+STARTUP_JOBS = {"alpaca-equity-history-backfill", "smart", "theta-pipeline"}
 
 
 @dataclass(frozen=True)
@@ -131,8 +131,16 @@ def _enabled(name: str, env: dict[str, str]) -> bool:
 
 
 def _command_argv(command: str, root: Path, python: str) -> list[str]:
-    rendered = command.replace("{ROOT}", str(root)).replace("{PYTHON}", python).replace("{ENV_FILE}", str(root.parent / ".env"))
-    argv = shlex.split(rendered)
+    # Split the template before substituting filesystem paths. Windows checkout
+    # paths commonly contain spaces and backslashes, neither of which should
+    # be reparsed as part of a command string.
+    argv = shlex.split(command)
+    argv = [
+        token.replace("{ROOT}", str(root))
+        .replace("{PYTHON}", python)
+        .replace("{ENV_FILE}", str(root.parent / ".env"))
+        for token in argv
+    ]
     if not argv or argv[0] != python:
         raise ValueError(f"unsupported ExecStart (expected configured Python): {command}")
     return argv[1:]

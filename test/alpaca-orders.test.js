@@ -8,7 +8,7 @@ const { initDatabase } = require('../database/init');
 const orders = require('../lib/alpaca-orders');
 const { AlpacaError } = require('../lib/brokers/alpaca');
 
-const ENABLED = { };
+const ENABLED = { ALPACA_MANUAL_BASE_URL: 'https://paper-api.alpaca.markets/v2' };
 
 function makeDb(t) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openstock-orders-'));
@@ -191,8 +191,8 @@ test('cancel sends DELETE for a confirmed order and marks it pending cancel', as
     assert.equal(result.order.status, 'PENDING_CANCEL');
 });
 
-test('trading is paper unless the live URL is set explicitly', () => {
-    assert.equal(orders.tradingMode({}), 'paper');
+test('manual trading defaults to live; paper must be selected explicitly', () => {
+    assert.equal(orders.tradingMode({}), 'live');
     assert.equal(orders.tradingMode({ ALPACA_MANUAL_BASE_URL: 'https://paper-api.alpaca.markets/v2' }), 'paper');
     assert.equal(orders.tradingMode({ ALPACA_MANUAL_BASE_URL: 'https://api.alpaca.markets' }), 'live');
 });

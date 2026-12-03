@@ -1,6 +1,6 @@
 # Getting started
 
-This walkthrough sets up OpenStock with Alpaca paper credentials.
+This walkthrough sets up a separate live manual/Dashboard account alongside the Algo Trader's paper accounts. Live order actions remain locked until explicitly authorized.
 
 ## 1. Install OpenStock
 
@@ -12,13 +12,13 @@ cd OpenStock
 npm ci
 ```
 
-## 2. Configure paper credentials and start
+## 2. Configure accounts and start
 
 Run `npm start` once. If manual credentials are missing, OpenStock creates a private `.env` if needed, prints what to add, and exits. Edit `.env`, then run `npm start` again.
 
-For the recommended setup, copy the Equity paper API key and secret into both the `ALPACA_EQUITY_API_KEY` / `ALPACA_EQUITY_API_SECRET` fields and the `ALPACA_MANUAL_API_KEY` / `ALPACA_MANUAL_API_SECRET` fields. Keep the endpoints on Alpaca paper. This lets the Dashboard share Equity; separate Dashboard credentials are optional.
+Set `ALPACA_MANUAL_API_KEY` and `ALPACA_MANUAL_API_SECRET` to the separate account you use for Dashboard data and manual trading. Its endpoint defaults to live. The Equity, Smart and Momentum Algo accounts use their own paper credentials. To use Equity paper for the Dashboard, explicitly set `ALPACA_MANUAL_BASE_URL=https://paper-api.alpaca.markets/v2` and copy the Equity key and secret into the manual fields.
 
-Do not enable live mode for this setup. Live trading requires additional safeguards; see [configuration](configuration.md).
+Live orders remain disabled unless you explicitly set `ALPACA_ALLOW_LIVE=1` and configure `OPENSTOCK_ORDER_TOKEN`. See [configuration](configuration.md) for the remaining order limits and safeguards.
 
 ## 3. Verify the Dashboard
 
@@ -38,8 +38,8 @@ Notifications are optional. To enable them, set `TELEGRAM_BOT_TOKEN` and `TELEGR
 
 ## Troubleshooting
 
-- **Setup prompt appears:** confirm the manual-account paper key and secret are present in `.env`, then run `npm start` again. A Demo banner appears only after `npm run demo`.
-- **No prices or account details:** verify the selected account's credentials and paper endpoint. The dashboard will not invent broker data.
+- **Setup prompt appears:** confirm the manual-account key and secret are present in `.env`, then run `npm start` again. A Demo banner appears only after `npm run demo`.
+- **No prices or account details:** verify the selected account's credentials and endpoint. The dashboard will not invent broker data.
 - **Need remote access:** use a restricted tailnet or properly secured reverse proxy. Do not make the unauthenticated app public.
 - **Need a separate Dashboard account:** configure distinct `ALPACA_MANUAL_*` credentials and the correct endpoint; see [Configuration](configuration.md).
 

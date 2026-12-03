@@ -29,6 +29,7 @@ test('the demo mode is explicit and the configured paper/live endpoint is report
     const credentials = { ALPACA_MANUAL_API_KEY: 'key', ALPACA_MANUAL_API_SECRET: 'secret' };
     assert.equal(detectDemoSetup({ env: { ...credentials, ALPACA_MANUAL_BASE_URL: 'https://paper-api.alpaca.markets/v2' } }).mode, 'paper');
     assert.equal(detectDemoSetup({ env: { ...credentials, ALPACA_MANUAL_BASE_URL: 'https://api.alpaca.markets' } }).mode, 'live');
+    assert.equal(detectDemoSetup({ env: credentials }).mode, 'live');
 });
 
 test('fresh setup APIs stay usable without broker calls and report only process-managed services', async t => {

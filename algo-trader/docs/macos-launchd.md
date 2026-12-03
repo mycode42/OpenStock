@@ -8,7 +8,7 @@ From the OpenStock repository root, run the normal setup:
 
     npm start
 
-After the Dashboard paper credentials are in `.env`, `npm start` installs Algo Trader dependencies, initializes the coordinator database, writes the three LaunchAgents under `~/Library/LaunchAgents`, and loads or restarts Equity, Options, and the scheduler. The Equity and Options agents wait safely until their separate `ALPACA_EQUITY_*` paper-account credentials are configured. Smart and Momentum use their own paper-account credentials. Keep strategy endpoints on paper.
+After the manual/Dashboard credentials are in `.env`, `npm start` installs Algo Trader dependencies, initializes the coordinator database, writes the three LaunchAgents under `~/Library/LaunchAgents`, and loads or restarts Equity, Options, and the scheduler. The manual account defaults to live while live orders stay locked until explicitly authorized. The Equity and Options agents wait safely until their separate `ALPACA_EQUITY_*` paper-account credentials are configured. Smart and Momentum use their own paper-account credentials. Keep strategy endpoints on paper.
 
 The scheduler starts the read-only Alpaca daily-bar backfill when the Dashboard credentials are available, then refreshes it on weekdays after market close. It reloads account credentials from `.env` while running. If setup was skipped with `OPENSTOCK_SKIP_ALGO_SETUP=1`, run `algo-trader/scripts/setup.sh` from the repository root to install and start the agents.
 

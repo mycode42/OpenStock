@@ -513,6 +513,42 @@ def test_daemon_first_cycle_reconciles_and_clears_execution_lease(tmp_path, monk
     assert store.db_path.exists()
     assert not store.verify_coordinator_token("anything", 1)
 
+
+def test_daemon_reconciles_on_startup_while_market_is_closed(tmp_path, monkeypatch):
+    snapshot = tmp_path / "algo_state.sqlite3"
+    _seed(snapshot, empty_portfolio())
+    write_journal(snapshot, "")
+
+    class FakeBroker:
+        def calendar(self, *args):
+            return []
+
+        def account(self):
+            return {"id": "paper-algo", "status": "ACTIVE"}
+
+        def positions(self):
+            return []
+
+        def orders(self, status, *, nested=False):
+            return []
+
+        def orders_after(self, after, *, status="all", limit=500):
+            return []
+
+    monkeypatch.setattr(daemon, "_state_path", lambda: snapshot)
+    monkeypatch.setattr(daemon, "get_trading_window", lambda now, calendar: None)
+    monkeypatch.setattr(daemon, "_capture_equity_snapshot", lambda *args, **kwargs: False)
+    monkeypatch.setattr(daemon, "load_algo_universe", lambda: pytest.fail("closed-session startup must not load a universe"))
+    monkeypatch.setattr(daemon, "scan_strategy_portfolio", lambda **kwargs: pytest.fail("closed-session startup must not scan strategies"))
+
+    daemon.run_loop(max_cycles=1, broker_client=FakeBroker())
+
+    market_state, portfolio = AlgoStateStore(snapshot).read()
+    assert market_state == "CLOSED"
+    assert portfolio["account_id"] == "paper-algo"
+    assert portfolio["startup_reconciliation"]["status"] == "verified"
+    assert portfolio["entries_paused"] is False
+
 def test_daemon_replaces_a_same_day_universe_from_the_old_fixed_source(tmp_path, monkeypatch):
     snapshot = tmp_path / "algo_state.sqlite3"
     seeded = empty_portfolio()

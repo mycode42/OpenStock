@@ -2,7 +2,7 @@
 
   <img width="1000" alt="Concept artwork showing the OpenStock mobile dashboard" src="https://github.com/user-attachments/assets/64cedc0f-13f4-4e25-9e7e-cbe5a6c7e476" />
 
-**A self-hosted Alpaca dashboard, trading journal, and paper-first algorithmic trading workspace.** See the [changelog](CHANGELOG.md) for release history.
+**A self-hosted Alpaca dashboard, trading journal, and paper-first algorithmic trading workspace.** The Dashboard's separate manual account defaults to Alpaca live, with live orders locked until explicitly enabled. See the [changelog](CHANGELOG.md) for release history.
 
 > For research and personal use only; not investment advice. OpenStock can place orders on the Alpaca account you configure. Live trading is possible only after explicit configuration and can lose money.
 
@@ -12,7 +12,7 @@ See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo an
 
 ## Quick start: Demo and Production run
 
-For the web app, install Node.js 22 or newer and a C/C++ build toolchain for its native SQLite dependency. A complete production setup with the Algo Trader also needs Python 3.12–3.14 and Poetry 2.x. Automatic Algo Trader services are supported on Linux (systemd) and macOS (launchd).
+For the web app, install Node.js 22 or newer and a C/C++ build toolchain for its native SQLite dependency. A complete production setup with the Algo Trader also needs Python 3.12–3.14 and Poetry 2.x. Automatic Algo Trader services are supported on Linux (systemd), macOS (launchd), and Windows through WSL 2.
 
 ### Demo
 
@@ -36,19 +36,21 @@ Install Node.js 22 or newer, Python 3.12–3.14, and a C/C++ build toolchain for
     npm ci
     npm start
 
+On Windows, install WSL 2 with an Ubuntu distribution once. Run `git pull` and `npm start` from PowerShell in the Windows checkout; `npm start` delegates the complete app to WSL, installs Node 22 and Linux npm dependencies there, and runs the web app and Algo services together. PowerShell `npm ci` is not required because the WSL launcher installs the Linux dependencies. Python 3.12–3.14 must be available inside the WSL distribution. Keep that PowerShell window open while using the app so its Algo services and timers stay running.
+
 #### Step 1 — prepare your settings
 
-Run `npm start` once. If the manual account keys are missing, OpenStock creates a private `.env` if needed, prints the setup instructions, and exits. Add your Alpaca **paper** key and secret as `ALPACA_MANUAL_API_KEY` and `ALPACA_MANUAL_API_SECRET`. For the recommended setup, use the Equity paper account for the Dashboard too. Algo services also need their account keys: Equity and Options share `ALPACA_EQUITY_*`; Smart and Momentum use separate paper accounts.
+Run `npm start` once. On a fresh checkout, OpenStock creates a private `.env`, prints the setup instructions, and exits. Add the separate manual/Dashboard account key and secret as `ALPACA_MANUAL_API_KEY` and `ALPACA_MANUAL_API_SECRET`; its endpoint defaults to live. Live order actions remain locked until you explicitly set `ALPACA_ALLOW_LIVE=1` and configure `OPENSTOCK_ORDER_TOKEN`. Algo services use separate paper accounts: Equity and Options share `ALPACA_EQUITY_*`; Smart and Momentum use their own.
 
 #### Step 2 — start OpenStock
 
-Save `.env`, then run `npm start` again. OpenStock starts the website, initializes the coordinator database, sets up supported services, and starts the read-only Alpaca research-history backfill using the Dashboard account. Keep strategy endpoints on paper; optional LLM timers and ThetaData stay disabled until configured. Linux services need a running systemd user manager; macOS scheduled jobs run while you are logged in and the Mac is awake. For service details, see [Algo Trader setup](algo-trader/docs/setup.md).
+Save `.env`, then run `npm start` again. OpenStock starts the website, initializes the coordinator database, and ensures supported services and core timers are running. Algo daemons wait for their account credentials, so the dashboard can start while accounts are being configured. Optional LLM timers and ThetaData stay disabled until configured. Linux services need a running systemd user manager; macOS scheduled jobs run while you are logged in and the Mac is awake. For service details, see [Algo Trader setup](algo-trader/docs/setup.md).
 
 For simulated data, explicitly run npm run demo; it uses an isolated database and does not contact a broker. See [Demo mode](docs/demo-mode.md) for details.
 
 ## Production configuration and security
 
-The app uses Alpaca for quotes, charts, account data and manual orders. To share the Equity paper account with the Dashboard/manual account, copy the Equity paper key and secret to `ALPACA_MANUAL_API_KEY` and `ALPACA_MANUAL_API_SECRET` in `.env`; the app does not copy credentials automatically. For a separate Dashboard connection, set distinct manual credentials and its endpoint explicitly. Keep live Dashboard credentials separate from all Algo Trader paper-account variables.
+The app uses Alpaca for quotes, charts, account data and manual orders. `ALPACA_MANUAL_*` configures the separate Dashboard/manual account, while Equity, Smart and Momentum remain on their paper accounts. If you want the Dashboard to use Equity paper instead, set `ALPACA_MANUAL_BASE_URL=https://paper-api.alpaca.markets/v2` and copy the Equity paper key and secret to the manual fields. The app does not copy credentials automatically. Live account data can load with manual credentials, but live order actions still require both explicit safeguards.
 
 The manual account is selected by its API credentials; no account ID is needed. The web server listens on `127.0.0.1:3000` by default. Its API has no application login, so do not expose it directly to the public internet. For private remote access, use a restricted tailnet or a properly secured reverse proxy; see [deployment](DEPLOY.md).
 
@@ -67,7 +69,7 @@ This is a private access model: Tailscale decides which signed-in users and devi
 
 Live orders require all of the following:
 
-- `ALPACA_MANUAL_BASE_URL` set to the live endpoint;
+- the manual account routed to the live endpoint (the default unless you set the paper URL);
 - `ALPACA_ALLOW_LIVE=1`;
 - a private `OPENSTOCK_ORDER_TOKEN` used to authorize live order actions.
 
@@ -89,7 +91,7 @@ The Algo Trader is built into the main OpenStock application and is its primary 
 - **Smart:** a separate paper account using the H20 pullback rules for SPCX and ANT, with 1D, 1W, 1M, 3M, and ALL stock-chart views and SGOV reserve handling.
 - **Momentum:** a separate paper account for the quarterly basket.
 
-These are the three Algo Trader paper accounts. For a new setup, use the Equity paper credentials for the Dashboard/manual account too; copy the Equity key and secret into the manual fields in `.env` so it shares that account instead of requiring a fourth. If you want the Dashboard isolated from the strategies, configure its own manual credentials; that can be a separate live account with the live-order safeguards enabled.
+These are the three Algo Trader paper accounts. The Dashboard/manual account is separate and defaults to Alpaca live. To use Equity paper for the Dashboard too, set the manual endpoint to the paper URL and copy the Equity key and secret into the manual fields in `.env`.
 
 ## Page details: Features
 

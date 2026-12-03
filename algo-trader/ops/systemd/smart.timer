@@ -5,6 +5,7 @@
 Description=Smart SPCX pullback paper trader (timer)
 
 [Timer]
+OnActiveSec=1s
 OnCalendar=Mon..Fri *-*-* 04..08:*:00 America/New_York
 OnCalendar=Mon..Fri *-*-* 09:30..59:00 America/New_York
 OnCalendar=Mon..Fri *-*-* 10..19:*:00 America/New_York

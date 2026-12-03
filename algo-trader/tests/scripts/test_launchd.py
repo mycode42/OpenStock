@@ -79,6 +79,18 @@ def test_startup_history_backfill_runs_when_dashboard_keys_exist_but_theta_stays
     assert {"alpaca-equity-history-backfill", "theta-pipeline"} <= ready
 
 
+def test_smart_scan_is_ready_on_scheduler_start_outside_its_calendar_minute():
+    jobs = parse_timers(ROOT)
+    now = datetime(2026, 12, 3, 20, 2)
+    env = {
+        "ALPACA_SMART_API_KEY": "paper-key", "ALPACA_SMART_API_SECRET": "paper-secret",
+        "ALPACA_SMART_ACCOUNT_ID": "paper-account",
+    }
+
+    assert "smart" not in {job["name"] for job in due_jobs(jobs, now, env)}
+    assert "smart" in {job["name"] for job in ready_jobs(jobs, now, env, {"smart"})}
+
+
 def test_installer_writes_user_launchagents_without_credentials(tmp_path):
     import plistlib
 

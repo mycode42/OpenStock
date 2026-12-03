@@ -8,7 +8,7 @@ const { initDatabase } = require('../database/init');
 const { runAlpacaMonitor } = require('../lib/alpaca-monitor');
 const { AlpacaError } = require('../lib/brokers/alpaca');
 
-const ENABLED = { };
+const ENABLED = { ALPACA_MANUAL_BASE_URL: 'https://paper-api.alpaca.markets/v2' };
 
 function makeDb(t) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openstock-alpaca-monitor-'));
