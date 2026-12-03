@@ -1,12 +1,12 @@
 # Configuration
 
-OpenStock reads the root .env file by default. Copy [.env.example](../.env.example), then review it before adding any credentials. Relative paths resolve from the repository root. Set OPENSTOCK_CONFIG_FILE to use a different environment file.
+OpenStock reads `.env` in the repository root by default. The first `npm start` creates it with private permissions when absent and pauses for the manual account credentials. Relative paths resolve from the repository root. Set `OPENSTOCK_CONFIG_FILE` to use a different environment file.
 
 ## Manual Alpaca account
 
 | Variable | Runtime default | Purpose |
 |---|---|---|
-| **ALPACA_MANUAL_API_KEY** / **ALPACA_MANUAL_API_SECRET** | empty | Credentials for Dashboard quotes and manual orders. For the recommended new setup, copy the Equity paper key and secret here to share that account. If either is missing, the app runs its no-credentials demo mode. |
+| **ALPACA_MANUAL_API_KEY** / **ALPACA_MANUAL_API_SECRET** | empty | Credentials for Dashboard quotes and manual orders. For the recommended new setup, copy the Equity paper key and secret here to share that account. If either is missing, `npm start` creates `.env` if needed and exits with setup instructions. |
 | **ALPACA_MANUAL_BASE_URL** | https://paper-api.alpaca.markets/v2 | Trading endpoint. Paper is the code default when unset. |
 | **ALPACA_DATA_FEED** | sip | Preferred Alpaca stock-data feed; IEX may be used when SIP access is denied. |
 | **ALPACA_ALLOW_LIVE** | unset | Must be 1 to authorize live order actions. |

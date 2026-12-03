@@ -29,26 +29,20 @@ Open <http://127.0.0.1:3000>. Delete `data/demo/` to reset the local demo. Chang
 
 ### Production: web app and Algo Trader
 
-Install Node.js 22 or newer, Python 3.12, and a C/C++ build toolchain for the native SQLite and optional Python extensions. On macOS, install Command Line Tools if needed. The first production start installs Poetry 2.x for your user if it is missing, installs the Algo Trader Python dependencies, and creates/starts the supported user-level services and timers on Linux (systemd) or macOS (launchd). No root access is used.
+Install Node.js 22 or newer, Python 3.12, and a C/C++ build toolchain for the native SQLite and optional Python extensions. On macOS, install Command Line Tools if needed. Once configured, `npm start` installs Poetry 2.x if needed, installs Algo Trader dependencies, and starts supported user-level services on Linux or macOS. No root access is used.
 
     git clone https://github.com/mycode42/OpenStock.git
     cd OpenStock
     npm ci
     npm start
 
-#### Step 1 — start OpenStock and its service framework
+#### Step 1 — prepare your settings
 
-npm start starts the production website immediately. On first start, an empty .env is created with private file permissions if one does not already exist; existing configuration is never overwritten. Poetry 2.x is installed automatically for the current user when needed, then the Algo Trader environment and OS service definitions are installed and activated.
+Run `npm start` once. If the manual account keys are missing, OpenStock creates a private `.env` if needed, prints the setup instructions, and exits. Add your Alpaca **paper** key and secret as `ALPACA_MANUAL_API_KEY` and `ALPACA_MANUAL_API_SECRET`. For the recommended setup, use the Equity paper account for the Dashboard too. See the [Getting started tutorial](docs/getting-started.md) for the account mapping.
 
-The site starts in production/setup-required mode, not Demo mode. The Equity and Options daemons plus the core paper-strategy and support timers are brought up. Without the relevant paper credentials, daemons stay idle and account-dependent timer jobs are safely skipped; they do not fall back to simulated or live trading. The first-run popup confirms the website's production/setup status and summarizes its app-managed services. The terminal reports when the Algo Trader daemons and timers have been activated. CI installs and tests the Node and Python components, but does not start persistent services. If Algo setup fails, the website remains available and the setup error is printed in the terminal; resolve it and rerun npm start.
+#### Step 2 — start OpenStock
 
-On macOS, launchd agents run in your logged-in user session and the Mac must be awake for scheduled jobs. On Linux, systemd user services require a running user manager; enable user lingering if they should continue after logout. For a website-only start, use OPENSTOCK_SKIP_ALGO_SETUP=1 npm start.
-
-#### Step 2 — add paper credentials
-
-With the website and service framework already running, edit .env and add the paper credentials for the accounts you want enabled. Follow the [Getting started tutorial](docs/getting-started.md) for the complete account mapping. OpenStock's Algo Trader has three paper accounts: Equity (also used by the Options sleeve), Smart, and Momentum. For a new setup, the Dashboard/manual account defaults to sharing the Equity paper account: copy the Equity paper key and secret into the manual-account fields. A separate Dashboard connection can use an available paper account, or a deliberately configured live account; live trading is not the default and requires the safeguards described below.
-
-Keep every Algo Trader endpoint on paper. Leave credentials blank for strategies you do not want to activate. Optional LLM/report timers can incur provider costs or send Telegram messages; they stay disabled unless explicitly enabled. ThetaData requires an active subscription and is also opt-in. After editing .env, stop the current npm start process with Ctrl-C and run npm start again so the daemons and scheduler load the new environment. Services and timers are user-level OS jobs and remain managed independently of the website process. See [Algo Trader setup](algo-trader/docs/setup.md), [macOS launchd](algo-trader/docs/macos-launchd.md), [scheduled automations](algo-trader/docs/automations.md), and [operations](algo-trader/docs/operations.md) for details.
+Save `.env`, then run `npm start` again. OpenStock starts the website and sets up supported user-level services. Keep strategy endpoints on paper; optional LLM/report timers and ThetaData stay disabled unless enabled. Linux services need a running systemd user manager; macOS scheduled jobs run while you are logged in and the Mac is awake. To start only the website, use `OPENSTOCK_SKIP_ALGO_SETUP=1 npm start`. For service details, see [Algo Trader setup](algo-trader/docs/setup.md).
 
 For simulated data, explicitly run npm run demo; it uses an isolated database and does not contact a broker. See [Demo mode](docs/demo-mode.md) for details.
 

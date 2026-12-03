@@ -16,9 +16,9 @@ The demo includes watchlist alerts, journal activity and simulated Algo Trader v
 
 ## Starting the app without Alpaca credentials
 
-If either manual Alpaca credential is missing, npm start also enters a no-credentials demo mode. Unlike npm run demo, this path uses the configured DATABASE_PATH and refuses simulated order placement. Use npm run demo when you want a disposable database and to exercise the local simulated order flow.
+If either manual Alpaca credential is missing, `npm start` creates `.env` if needed, prints setup instructions, and exits before launching the app. Add the paper credentials and run it again. Use `npm run demo` when you want a disposable database and to exercise the local simulated order flow.
 
-Check the current mode and missing setup through GET /api/demo-status.
+Once the app is running, check its current mode and missing setup through `GET /api/demo-status`.
 
 ## Hosted demo
 

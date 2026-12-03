@@ -3,6 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const dotenv = require('dotenv');
+const { configFilePath } = require('../lib/paths');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -11,7 +13,7 @@ function shouldStartAlgoSetup(env = process.env, platform = process.platform) {
     return ['linux', 'darwin'].includes(platform) && !ci && env.OPENSTOCK_SKIP_ALGO_SETUP !== '1';
 }
 
-function ensureEnvFile(filePath = path.join(ROOT, '.env')) {
+function ensureEnvFile(filePath = configFilePath()) {
     try {
         const fd = fs.openSync(filePath, 'wx', 0o600);
         fs.closeSync(fd);
@@ -22,13 +24,37 @@ function ensureEnvFile(filePath = path.join(ROOT, '.env')) {
     }
 }
 
+function configuredEnvironment(filePath = configFilePath(), env = process.env) {
+    const fileValues = dotenv.parse(fs.readFileSync(filePath, 'utf8'));
+    return { ...fileValues, ...env };
+}
+
+function hasManualCredentials(env = {}) {
+    return Boolean(String(env.ALPACA_MANUAL_API_KEY || '').trim()
+        && String(env.ALPACA_MANUAL_API_SECRET || '').trim());
+}
+
 function start() {
-    if (shouldStartAlgoSetup()) {
+    const ci = ['1', 'true', 'yes'].includes(String(process.env.CI || '').toLowerCase());
+    if (!ci) {
+        const envFile = configFilePath();
         try {
-            if (ensureEnvFile()) console.log('Created an empty .env (mode 0600); configure paper credentials after startup.');
+            if (ensureEnvFile(envFile)) console.log('Created an empty .env with private file permissions.');
         } catch (error) {
             console.error('Could not prepare .env: ' + error.message);
             process.exitCode = 1;
+            return;
+        }
+        let env;
+        try {
+            env = configuredEnvironment(envFile, process.env);
+        } catch (error) {
+            console.error('Could not read the OpenStock environment file: ' + error.message);
+            process.exitCode = 1;
+            return;
+        }
+        if (!hasManualCredentials(env)) {
+            console.log('OpenStock is ready for setup. Add ALPACA_MANUAL_API_KEY and ALPACA_MANUAL_API_SECRET to .env, save the file, then run npm start again. Use paper credentials for this setup.');
             return;
         }
     }
@@ -70,4 +96,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { ensureEnvFile, shouldStartAlgoSetup };
+module.exports = { ensureEnvFile, shouldStartAlgoSetup, configuredEnvironment, hasManualCredentials };
