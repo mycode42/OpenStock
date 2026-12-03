@@ -4,7 +4,7 @@ Part of the [OpenStock production quick start](../../README.md#production-web-ap
 
 ## Requirements
 
-Node.js 22 or newer, Python 3.12, Poetry 2.x, and a C/C++ compiler toolchain for the optional Cython performance extensions. Python 3.13 and 3.14 are not supported yet. Automatic services are supported on Linux with systemd and macOS with launchd. Setup finds Python 3.12 on PATH and in common Homebrew/Python.org locations. On macOS, if it is missing and Homebrew is available, setup installs `python@3.12` alongside the existing Python version. On Linux or for a custom install, provide Python 3.12 or set `ALGO_PYTHON_BIN` to its executable path when running `npm start`. Poetry 2.x is installed for the current user if missing; no sudo is used.
+Node.js 22 or newer, Python 3.12–3.14, Poetry 2.x, and a C/C++ compiler toolchain for the optional Cython performance extensions. Automatic services are supported on Linux with systemd and macOS with launchd. Setup accepts a supported Python version from PATH or common Homebrew/Python.org locations. For a custom install, set `ALGO_PYTHON_BIN` to its executable path when running `npm start`. Poetry 2.x is installed for the current user if missing; no sudo is used.
 
 ## One-command production setup
 

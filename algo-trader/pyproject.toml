@@ -4,7 +4,7 @@ version = "3.1.1"
 description = "Coordinated paper trading and research for equity and options strategies"
 authors = [{ name = "Algo Trader maintainers" }]
 license = "MIT"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.12,<3.15"
 dynamic = ["dependencies"]
 
 [tool.poetry]
@@ -47,7 +47,7 @@ exclude = [
 
 [tool.poetry.dependencies]
 pandas = "^2.1.0"
-numpy = "^1.24.0"
+numpy = "^2.3.5"
 python-dotenv = "^1.2.2"
 requests = "^2.33.0"
 pydantic = "^2.4.2"

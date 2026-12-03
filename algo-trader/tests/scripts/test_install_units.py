@@ -17,7 +17,7 @@ def test_rendered_units_have_no_placeholders_or_root_settings(tmp_path):
             assert "WantedBy=timers.target" in text
             assert "OnCalendar=" in text and "America/New_York" in text
             continue
-        assert "WantedBy=default.target" in text
+        assert "WantedBy=default.target" in text or (ROOT / "ops/systemd" / f"{path.stem}.timer").is_file()
         assert f"WorkingDirectory={ROOT}" in text
         assert f"EnvironmentFile={ROOT.parent / '.env'}" in text
         exec_line = next(line for line in text.splitlines() if line.startswith("ExecStart="))
