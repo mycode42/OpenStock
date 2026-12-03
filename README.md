@@ -12,7 +12,7 @@ See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo an
 
 ## Quick start: Demo and Production run
 
-For the web app, install Node.js 22 or newer and a C/C++ build toolchain for its native SQLite dependency. A complete production setup with the Algo Trader also needs Python 3.12 and Poetry 2.x. Automatic Algo Trader services are supported on Linux (systemd) and macOS (launchd).
+For the web app, install Node.js 22 or newer and a C/C++ build toolchain for its native SQLite dependency. A complete production setup with the Algo Trader also needs Python 3.12 and Poetry 2.x. On macOS, setup installs Python 3.12 with Homebrew when no compatible version is found. Automatic Algo Trader services are supported on Linux (systemd) and macOS (launchd).
 
 ### Demo
 
@@ -29,7 +29,7 @@ Open <http://127.0.0.1:3000>. Delete `data/demo/` to reset the local demo. Chang
 
 ### Production: web app and Algo Trader
 
-Install Node.js 22 or newer, Python 3.12, and a C/C++ build toolchain for the native SQLite and optional Python extensions. On macOS, install Command Line Tools if needed. Once configured, `npm start` installs Poetry 2.x if needed, installs Algo Trader dependencies, and starts supported user-level services on Linux or macOS. No root access is used.
+Install Node.js 22 or newer and a C/C++ build toolchain for the native SQLite and optional Python extensions. On macOS, install Command Line Tools if needed; `npm start` installs Homebrew Python 3.12 if it is missing. Setup also installs Poetry 2.x if needed, installs Algo Trader dependencies, and starts supported user-level services. No root access is used.
 
     git clone https://github.com/mycode42/OpenStock.git
     cd OpenStock

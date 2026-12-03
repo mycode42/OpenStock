@@ -3,7 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ensureEnvFile, shouldStartAlgoSetup } = require('../scripts/start-production');
+const { ensureEnvFile, shouldStartAlgoSetup, configuredEnvironment } = require('../scripts/start-production');
 
 test('production start provisions Algo Trader only on supported non-CI hosts', () => {
     assert.equal(shouldStartAlgoSetup({}, 'darwin'), true);
@@ -25,4 +25,17 @@ test('first production start creates only an empty private env file and never ov
     fs.writeFileSync(envFile, configured);
     assert.equal(ensureEnvFile(envFile), false);
     assert.equal(fs.readFileSync(envFile, 'utf8'), configured);
+});
+
+test('production children inherit configured .env values while shell environment wins', t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openstock-configured-env-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const envFile = path.join(dir, '.env');
+    fs.writeFileSync(envFile, 'ALPACA_EQUITY_API_KEY=paper-key\nALGO_PYTHON_BIN="/python/3.12"\nOVERRIDE=file\n');
+
+    const env = configuredEnvironment(envFile, { OVERRIDE: 'shell' });
+
+    assert.equal(env.ALPACA_EQUITY_API_KEY, 'paper-key');
+    assert.equal(env.ALGO_PYTHON_BIN, '/python/3.12');
+    assert.equal(env.OVERRIDE, 'shell');
 });

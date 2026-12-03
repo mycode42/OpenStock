@@ -170,11 +170,14 @@ export function createAlgoTrader({ request, charts }) {
         if (loadingAccounts.has(mode) && mode === researchMode) renderResearch();
         // A stalled response must not hold the in-flight guard forever: the timeout ends the request and clears the loading state.
         const requestPath = ['equity', 'smart'].includes(mode) ? `/algo-trader?account=${mode}&include_history=0` : `/algo-trader?account=${mode}`;
-        let data = await request(requestPath, { signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) }, () => {});
+        let requestError = '';
+        let data = await request(requestPath, { signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) }, message => {
+            requestError = String(message || '');
+        });
         requestInFlight.delete(mode);
         loadingAccounts.delete(mode);
         if (!data) {
-            if (!snapshots[mode]) errors[mode] = 'Check that OpenStock can read this paper account and its Algo Trader data.';
+            if (!snapshots[mode]) errors[mode] = requestError || 'Check that OpenStock can read this paper account and its Algo Trader data.';
             if (mode === accountMode) { forceAccountSkeleton = false; render(); }
             if (mode === researchMode) renderResearch();
             return;
@@ -421,13 +424,16 @@ export function createAlgoTrader({ request, charts }) {
         if (document.hidden || smartResearch.loading) return;
         smartResearch.loading = true;
         if (!smartResearch.snapshot && !silent) renderResearch();
-        const data = await request('/algo-trader?account=smart&include_history=0', { signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) }, () => {});
+        let requestError = '';
+        const data = await request('/algo-trader?account=smart&include_history=0', { signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) }, message => {
+            requestError = String(message || '');
+        });
         smartResearch.loading = false;
         if (data?.account_type === 'smart') {
             smartResearch.snapshot = data;
             smartResearch.error = '';
         } else if (!smartResearch.snapshot) {
-            smartResearch.error = 'Smart research data could not be loaded.';
+            smartResearch.error = requestError || 'Smart research data could not be loaded.';
         }
         if (researchMode === 'smart') forceResearchSkeleton = false;
         renderResearch();

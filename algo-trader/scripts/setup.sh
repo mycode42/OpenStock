@@ -43,13 +43,32 @@ for candidate in "${PYTHON_CANDIDATES[@]}"; do
         break
     fi
 done
+
+# Python 3.14 is not compatible with this Algo Trader environment yet. On macOS,
+# install the pinned 3.12 runtime side by side instead of rejecting an otherwise
+# working Homebrew installation or changing the user's `python3` command.
+if [[ -z "$PYTHON_BIN" && "$(uname -s)" == "Darwin" ]] && command -v brew >/dev/null 2>&1; then
+    if ! brew list --versions python@3.12 >/dev/null 2>&1; then
+        echo "Python 3.12 is required by Algo Trader; installing it with Homebrew..."
+        if ! brew install python@3.12; then
+            echo "error: Homebrew could not install python@3.12." >&2
+            exit 1
+        fi
+    fi
+    brew_python_prefix="$(brew --prefix python@3.12 2>/dev/null || true)"
+    if [[ -n "$brew_python_prefix" && -x "$brew_python_prefix/bin/python3.12" ]] \
+        && "$brew_python_prefix/bin/python3.12" -c 'import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 12) else 1)' 2>/dev/null; then
+        PYTHON_BIN="$brew_python_prefix/bin/python3.12"
+    fi
+fi
+
 if [[ -z "$PYTHON_BIN" ]]; then
     found_python=""
     if command -v python3 >/dev/null 2>&1; then
         found_python=" Found $(python3 --version 2>&1) at $(command -v python3)."
     fi
     echo "error: Python 3.12 is required but was not found.$found_python" >&2
-    echo "       Install Python 3.12, or set ALGO_PYTHON_BIN to its executable path, then rerun npm start." >&2
+    echo "       On macOS, install Homebrew or run 'brew install python@3.12'. Otherwise set ALGO_PYTHON_BIN to Python 3.12, then rerun npm start." >&2
     exit 1
 fi
 

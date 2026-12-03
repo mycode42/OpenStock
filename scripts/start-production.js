@@ -36,6 +36,7 @@ function hasManualCredentials(env = {}) {
 
 function start() {
     const ci = ['1', 'true', 'yes'].includes(String(process.env.CI || '').toLowerCase());
+    let runtimeEnv = process.env;
     if (!ci) {
         const envFile = configFilePath();
         try {
@@ -53,6 +54,7 @@ function start() {
             process.exitCode = 1;
             return;
         }
+        runtimeEnv = env;
         if (!hasManualCredentials(env)) {
             console.log('OpenStock is ready for setup. Add ALPACA_MANUAL_API_KEY and ALPACA_MANUAL_API_SECRET to .env, save the file, then run npm start again. Use paper credentials for this setup.');
             return;
@@ -60,11 +62,11 @@ function start() {
     }
 
     console.log('Starting the OpenStock production web app...');
-    const web = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: process.env, stdio: 'inherit' });
+    const web = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: runtimeEnv, stdio: 'inherit' });
     let setup = null;
     if (shouldStartAlgoSetup()) {
         console.log('Starting Algo Trader dependency setup and OS services in parallel with the website...');
-        setup = spawn('/bin/bash', ['algo-trader/scripts/setup.sh'], { cwd: ROOT, env: process.env, stdio: 'inherit' });
+        setup = spawn('/bin/bash', ['algo-trader/scripts/setup.sh'], { cwd: ROOT, env: runtimeEnv, stdio: 'inherit' });
         setup.once('error', error => console.error('Algo Trader setup could not start: ' + error.message));
         setup.once('exit', code => {
             if (code === 0) console.log('Algo Trader setup and service startup completed.');

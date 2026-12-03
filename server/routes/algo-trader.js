@@ -37,6 +37,15 @@ async function activateThetaPipeline() {
     return false;
 }
 
+function algoSetupError(error, context) {
+    const message = String(error?.message || '');
+    if (error?.code === 'SQLITE_CANTOPEN'
+        || /Cannot open database|unable to open database file|Algo coordinator state is missing/i.test(message)) {
+        return 'The Algo Trader state database is not ready. Leave npm start running until setup completes, then refresh.';
+    }
+    return `${context} is unavailable. Check the npm start setup output and Algo Trader logs, then retry.`;
+}
+
 function mergeOptionsIntoEquity(equityPayload, optionsPayload) {
     const equityPerformance = safeObject(equityPayload.strategy_performance);
     const optionsPerformance = safeObject(optionsPayload?.strategy_performance);
@@ -210,7 +219,7 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
             res.json(await buildUniversePayload(root));
         } catch (error) {
             console.error(`Algo Trader universe unavailable: ${error.message}`);
-            res.status(503).json({ error: 'Algo Trader universe data is unavailable' });
+            res.status(503).json({ error: algoSetupError(error, 'Algo universe') });
         }
     });
 
@@ -293,7 +302,7 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
         }
         catch (error) {
             console.error(`Algo Trader dashboard unavailable: ${error.message}`);
-            res.status(503).json({ error: 'Algo Trader data is unavailable' });
+            res.status(503).json({ error: algoSetupError(error, 'Algo Trader data') });
         }
     });
 

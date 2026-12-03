@@ -392,6 +392,22 @@ test('equity payload explains which paper account credentials are missing', asyn
   ]);
 });
 
+test('fresh coordinator setup failures explain that npm start must finish', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openstock-algo-not-ready-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const handlers = routeHandlers(root, {}, {});
+
+  const universe = response();
+  await handlers['GET /api/algo-trader/universe']({}, universe);
+  assert.equal(universe.statusCode, 503);
+  assert.match(universe.body.error, /state database is not ready/i);
+
+  const account = response();
+  await handlers['GET /api/algo-trader']({ query: { account: 'equity' } }, account);
+  assert.equal(account.statusCode, 503);
+  assert.match(account.body.error, /state database is not ready/i);
+});
+
 test('the dashboard has no settings write route; settings change only through the research lab', async t => {
   const root = await fixture(t);
   const handlers = routeHandlers(root);

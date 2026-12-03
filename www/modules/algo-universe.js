@@ -162,12 +162,15 @@ export function createAlgoUniverse({ request, charts }) {
         const generation = ++requestGeneration;
         abortController = new AbortController();
         if (!snapshot && !silent) render();
-        const data = await request('/algo-trader/universe', { signal: abortController.signal }, () => {});
+        let failureMessage = '';
+        const data = await request('/algo-trader/universe', { signal: abortController.signal }, message => {
+            failureMessage = String(message || '');
+        });
         if (generation !== requestGeneration) return;
         requestInFlight = false;
         abortController = null;
         if (!data) {
-            if (!snapshot) error = 'OpenStock could not load the Algo universe endpoint. Check that the server has loaded the latest app code, then retry.';
+            if (!snapshot) error = failureMessage || 'OpenStock could not load the Algo universe endpoint. Check that the server has loaded the latest app code, then retry.';
             render();
             return;
         }
