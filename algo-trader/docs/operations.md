@@ -13,7 +13,7 @@ poetry run python -m options.paper --submit                # submit to options p
 poetry run python -m options.research.universe_selection simulate --universe-scope history_117
 ```
 
-Production runs as two user units, `equity` and `options`, rendered from `ops/systemd/` by `scripts/install_units.py` (`scripts/setup.sh` runs it). They need no root:
+On Linux, production runs as two user units, `equity` and `options`, rendered from `ops/systemd/` by `scripts/install_units.py` (`scripts/setup.sh` runs it). They need no root:
 
 ```sh
 systemctl --user enable --now equity options   # start, and at login or boot
@@ -21,7 +21,7 @@ systemctl --user restart equity                         # apply config or code c
 journalctl --user -u equity -n 50                       # logs
 ```
 
-Lingering keeps user units running after logout and across reboots (`loginctl enable-linger <user>`). Scheduled research and reports are described in [Scheduled automations](automations.md) and [the timer units](../ops/systemd/).
+Lingering keeps user units running after logout and across reboots (`loginctl enable-linger <user>`). Scheduled research and reports are described in [Scheduled automations](automations.md) and [the timer units](../ops/systemd/). On macOS, use the equivalent per-user LaunchAgents and scheduler described in [macOS launchd](macos-launchd.md); they require the user's GUI login session.
 
 Changes to `portfolio/config.py` or the daemon take effect only after a restart.
 

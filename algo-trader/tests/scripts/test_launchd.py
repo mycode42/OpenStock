@@ -1,0 +1,52 @@
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from scripts.install_launchd import install
+from scripts.launchd_scheduler import due_jobs, parse_oncalendar, parse_timers
+
+ROOT = Path(__file__).resolve().parents[2]
+
+def test_all_existing_timer_schedules_are_supported_and_have_services():
+    jobs = parse_timers(ROOT)
+    assert {job["name"] for job in jobs} == {path.stem for path in (ROOT / "ops/systemd").glob("*.timer")}
+    assert all(job["commands"] for job in jobs)
+
+def test_smart_schedule_covers_weekday_premarket_regular_and_afterhours():
+    rules = [parse_oncalendar(value) for value in ("Mon..Fri *-*-* 04..08:*:00", "Mon..Fri *-*-* 09:30..59:00", "Mon..Fri *-*-* 10..19:*:00")]
+    assert any(rule.matches(datetime(2026, 12, 3, 8, 59)) for rule in rules)
+    assert any(rule.matches(datetime(2026, 12, 3, 9, 30)) for rule in rules)
+    assert any(rule.matches(datetime(2026, 12, 3, 19, 59)) for rule in rules)
+    assert not any(rule.matches(datetime(2026, 12, 5, 10, 0)) for rule in rules)
+
+def test_hourly_and_four_hour_schedules():
+    hourly = parse_oncalendar("*-*-* *:00:00")
+    four_hour = parse_oncalendar("*-*-* 00/4:00:00")
+    assert hourly.matches(datetime(2026, 12, 3, 16, 0))
+    assert not hourly.matches(datetime(2026, 12, 3, 16, 1))
+    assert four_hour.matches(datetime(2026, 12, 3, 8, 0))
+    assert not four_hour.matches(datetime(2026, 12, 3, 9, 0))
+
+@pytest.mark.parametrize("value", ["*-*-* 20:00:00 UTC", "*-*-1 20:00:00", "Sun..Mon *-*-* 09:00:00"])
+def test_unsupported_calendar_syntax_fails_closed(value):
+    with pytest.raises(ValueError):
+        parse_oncalendar(value)
+
+def test_paid_and_subscription_timers_are_opt_in():
+    jobs = parse_timers(ROOT)
+    now = datetime(2026, 12, 3, 20, 0)
+    enabled = {job["name"] for job in due_jobs(jobs, now, {})}
+    assert "equity-research" not in enabled and "theta-pipeline" not in enabled
+    enabled = {job["name"] for job in due_jobs(jobs, now, {"OPENSTOCK_ENABLE_LLM_TIMERS": "1", "OPENSTOCK_ENABLE_THETA_TIMER": "1"})}
+    assert {"equity-research", "theta-pipeline"} <= enabled
+
+def test_installer_writes_user_launchagents_without_credentials(tmp_path):
+    import plistlib
+    paths = install(target=tmp_path, root=ROOT, python="/test/venv/bin/python")
+    assert {path.name for path in paths} == {"com.openstock.algo.equity.plist", "com.openstock.algo.options.plist", "com.openstock.algo.scheduler.plist"}
+    for path in paths:
+        plist = plistlib.loads(path.read_bytes())
+        assert plist["RunAtLoad"] is True and plist["KeepAlive"] is True
+        assert "ALPACA_API_KEY" not in " ".join(plist["ProgramArguments"])
+        assert path.stat().st_mode & 0o777 == 0o600

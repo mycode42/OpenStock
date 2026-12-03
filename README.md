@@ -12,7 +12,7 @@ See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo an
 
 ## Quick start: Demo and Production run
 
-For the web app, install Node.js 22 or newer and a C/C++ build toolchain for its native SQLite dependency. A complete production setup with the Algo Trader also needs Python 3.12 and Poetry 2.x. The bundled automatic Algo Trader services use Linux systemd; macOS does not get those services from the quick setup.
+For the web app, install Node.js 22 or newer and a C/C++ build toolchain for its native SQLite dependency. A complete production setup with the Algo Trader also needs Python 3.12 and Poetry 2.x. Automatic Algo Trader services are supported on Linux (systemd) and macOS (launchd).
 
 ### Demo
 
@@ -39,28 +39,28 @@ cp .env.example .env
 ```
 
 Edit `.env` before starting anything. For the paper-first defaults and account mapping, follow the [Getting started tutorial](docs/getting-started.md). Keep all Algo Trader credentials and endpoints on paper. OpenStock has three paper strategy accounts—Equity (also used by the Options sleeve), Smart, and Momentum—and the new Dashboard/manual account defaults to sharing Equity. A separate Dashboard connection can use an available paper account, or a deliberately configured live account with the safeguards below.
-**start the separate Python Algo Trader workers and timers.** On a Linux production host, install their dependencies and render their user-level systemd units, then enable the daemons and paper strategy timers after verifying the `.env` account keys and paper URLs.
+Install and render the separate Python Algo Trader services after verifying the `.env` account keys and paper URLs. The setup script writes user-level definitions but does not start them. The Linux and macOS steps below start the two long-running daemons and the core paper-strategy/support timers. Optional LLM/report timers can incur provider costs or send Telegram messages; ThetaData requires an active subscription. See [Algo Trader setup](algo-trader/docs/setup.md), [macOS launchd](algo-trader/docs/macos-launchd.md), [scheduled automations](algo-trader/docs/automations.md), and [operations](algo-trader/docs/operations.md) for details.
 
-`setup.sh` installs Python dependencies and creates systemd unit files Optional `equity-research`, `llm-driven`, and `llm-digest` timers use an LLM provider (and some send Telegram reports), so enable them only when intentionally configured. `theta-pipeline.timer` requires an active ThetaData subscription and is not enabled by default. Check the running components with `systemctl --user --no-pager status equity.service and `systemctl --user list-timers --all`. For services that must survive logout, configure systemd user lingering.
+On Linux:
 
+    cd algo-trader && ./scripts/setup.sh && cd ..
+    systemctl --user enable --now equity.service options.service
+    systemctl --user enable --now smart.timer momentum-paper.timer health.timer options-history-capture.timer rotate-logs.timer
 
-```sh
-cd algo-trader
-./scripts/setup.sh
-cd ..
-systemctl --user enable --now equity.service options.service
-systemctl --user enable --now smart.timer momentum-paper.timer
-systemctl --user enable --now health.timer options-history-capture.timer rotate-logs.timer
-```
+For services to keep running after logout, configure systemd user lingering. On macOS:
 
+    cd algo-trader && ./scripts/setup.sh && cd ..
+    launchctl bootstrap gui/$(id -u) "$HOME/Library/LaunchAgents/com.openstock.algo.equity.plist"
+    launchctl bootstrap gui/$(id -u) "$HOME/Library/LaunchAgents/com.openstock.algo.options.plist"
+    launchctl bootstrap gui/$(id -u) "$HOME/Library/LaunchAgents/com.openstock.algo.scheduler.plist"
 
-Start the production web app with:
+The macOS scheduler reads the same Eastern-time timer definitions and skips slots missed while the Mac sleeps; it requires the user to be logged in. Optional LLM jobs are enabled with `OPENSTOCK_ENABLE_LLM_TIMERS=1` in `.env`; ThetaData with `OPENSTOCK_ENABLE_THETA_TIMER=1`. Start the production web app with:
 
 ```sh
 npm start
 ```
 
-On macOS, `npm start` and manually invoked Poetry commands can run, but the bundled service installer creates Linux systemd units only—there are no macOS LaunchAgents or automatic Algo Trader timers in this repository. Use a Linux host for the shipped unattended setup, or run the Python jobs manually on macOS.
+On macOS, `npm start` runs the web app and the generated LaunchAgents run the separate Algo Trader daemons and scheduled paper jobs. See the macOS launchd guide for login-session and sleep limitations.
 
 With no broker credentials, `npm start` opens in setup-required mode; it does not simulate prices or contact a broker. The first-run dialog summarizes the app-managed services and timers that are active or waiting. For simulated data, explicitly run `npm run demo`; it uses a separate database. See the [Algo Trader operations guide](algo-trader/docs/operations.md) and [automation guide](algo-trader/docs/automations.md) for logs and per-job details.
 
@@ -142,7 +142,7 @@ Detailed page descriptions: [Features](docs/features.md). For a fresh paper-firs
 
 ## Algo Trader components
 
-The Algo Trader UI is integrated into OpenStock, but its Python workers run separately from `npm start`. The Linux systemd installation includes these main components:
+The Algo Trader UI is integrated into OpenStock, but its Python workers run separately from `npm start`. Linux runs them with systemd; macOS uses per-user launchd LaunchAgents and an Eastern-time timer scheduler. Both setups include these main components:
 
 - `equity.service` and `options.service`: long-running Equity coordinator and Options sleeve; both use the Equity account.
 - `smart.timer` and `momentum-paper.timer`: scheduled paper strategies for their separate Smart and Momentum accounts.
@@ -150,7 +150,7 @@ The Algo Trader UI is integrated into OpenStock, but its Python workers run sepa
 - `equity-research.timer`, `llm-driven.timer`, and `llm-digest.timer`: optional research/report tasks that call the configured LLM provider; some send Telegram reports.
 - `theta-pipeline.timer`: remains disabled unless an active ThetaData subscription is configured.
 
-See [Algo Trader setup](algo-trader/docs/setup.md), [scheduled automations](algo-trader/docs/automations.md), and [operations](algo-trader/docs/operations.md) for service dependencies, schedules, and troubleshooting.
+See [Algo Trader setup](algo-trader/docs/setup.md), [macOS launchd](algo-trader/docs/macos-launchd.md), [scheduled automations](algo-trader/docs/automations.md), and [operations](algo-trader/docs/operations.md) for service dependencies, schedules, and troubleshooting.
 
 ## Documentation
 
