@@ -10,7 +10,7 @@
 
 See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo and a local simulator.
 
-## Quick start: Demo and Production run
+## Quick start: Demo run
 
 Requirements: Node.js 22 or newer and a C/C++ build toolchain for the native SQLite dependency. Python 3.12 and Poetry 2.x are needed only when running the included Algo Trader strategy and research workers.
 
@@ -25,19 +25,26 @@ npm run demo
 
 Open <http://127.0.0.1:3000>. Delete `data/demo/` to reset the local demo. Changing its port: `PORT=3001 npm run demo`.
 
-## Set up the web app
+## Set up Production
 
 The app uses Alpaca for quotes, charts, account data and manual orders. Copy the example environment file, then review it before entering credentials:
 
 ```sh
 cp .env.example .env
-```
+micro .env
 
-The example defaults the manual/Dashboard account to Alpaca paper trading. Add the Equity paper key and secret to `ALPACA_EQUITY_API_KEY` and `ALPACA_EQUITY_API_SECRET`, then copy the same key and secret into `ALPACA_MANUAL_API_KEY` and `ALPACA_MANUAL_API_SECRET` so Dashboard and Equity share one paper account. Start the production application with `npm start`. With no credentials, it opens in setup-required mode—not simulated mode—and does not contact a broker. `npm run demo` is the separate local simulator. To use a separate Dashboard account, set distinct manual credentials and its endpoint explicitly. For a separate live account, intentionally choose the live endpoint and follow the live-order safeguards below.
+alternatively 
+nano .env
+
+```
+**enter crednetials in .env file**
 
 ```sh
 npm start
 ```
+
+The example defaults the manual/Dashboard account to Alpaca paper trading. Add the Equity paper key and secret to `ALPACA_EQUITY_API_KEY` and `ALPACA_EQUITY_API_SECRET`, then copy the same key and secret into `ALPACA_MANUAL_API_KEY` and `ALPACA_MANUAL_API_SECRET` so Dashboard and Equity share one paper account. Start the production application with `npm start`. With no credentials, it opens in setup-required mode—not simulated mode—and does not contact a broker. `npm run demo` is the separate local simulator. To use a separate Dashboard account, set distinct manual credentials and its endpoint explicitly. For a separate live account, intentionally choose the live endpoint and follow the live-order safeguards below.
+
 
 The manual account is selected by its API credentials; no account ID is needed. The web server listens on `127.0.0.1:3000` by default. Its API has no application login, so do not expose it directly to the public internet. For a private remote connection, use a restricted tailnet or a properly secured reverse proxy; see [deployment](DEPLOY.md).
 
