@@ -74,6 +74,9 @@ poetry --version | grep -Eq 'version 2\.' || {
     exit 1
 }
 
+source scripts/macos-openmp.sh
+ensure_macos_xgboost_openmp
+
 poetry env use "$PYTHON_BIN"
 poetry install --with ai,ml,research --no-interaction --no-ansi
 
