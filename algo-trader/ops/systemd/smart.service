@@ -9,6 +9,7 @@ TimeoutStartSec=15min
 WorkingDirectory={ROOT}
 EnvironmentFile={ENV_FILE}
 Environment=PYTHONUNBUFFERED=1
+ExecCondition={PYTHON} {ROOT}/scripts/credential_gate.py --service smart
 ExecStart={PYTHON} -m smart.runner --submit
 StandardOutput=append:{ROOT}/data/algo/logs/smart.log
 StandardError=append:{ROOT}/data/algo/logs/smart.log

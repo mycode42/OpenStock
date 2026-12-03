@@ -10,7 +10,7 @@ Type=simple
 WorkingDirectory={ROOT}
 EnvironmentFile={ENV_FILE}
 Environment=PYTHONUNBUFFERED=1
-ExecStart={PYTHON} -m portfolio.daemon --mode algo
+ExecStart={PYTHON} {ROOT}/scripts/wait_for_credentials.py --service equity -- {PYTHON} -m portfolio.daemon --mode algo
 Restart=on-failure
 RestartSec=15
 TimeoutStopSec=30

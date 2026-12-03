@@ -25,6 +25,9 @@ from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from runtime.credentials import missing_credentials  # noqa: E402
+
 WEEKDAYS = {"Mon": 0, "Tue": 1, "Wed": 2, "Thu": 3, "Fri": 4, "Sat": 5, "Sun": 6}
 ET = ZoneInfo("America/New_York")
 OPTIONAL_LLM = {"equity-research", "llm-driven", "llm-digest"}
@@ -157,7 +160,12 @@ def _log_paths(job: dict, root: Path) -> tuple[Path, Path, str]:
 
 def due_jobs(jobs: list[dict], now: datetime, env: dict[str, str] | None = None) -> list[dict]:
     env = env or {}
-    return [job for job in jobs if _enabled(job["name"], env) and any(rule.matches(now) for rule in job["rules"])]
+    return [
+        job for job in jobs
+        if _enabled(job["name"], env)
+        and not missing_credentials(job["name"], env)
+        and any(rule.matches(now) for rule in job["rules"])
+    ]
 
 
 def run(root: Path, env_file: Path) -> int:

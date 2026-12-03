@@ -1,11 +1,45 @@
 #!/usr/bin/env bash
-# One-command Algo setup: Python dependencies and user service definitions.
-# Renders units/agents (no root) but does not start them or create .env.
+# One-command Algo setup: install Poetry/Python dependencies and activate
+# user-scope OS services. Services idle safely until their paper credentials exist.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-poetry install --with ai,ml,research
+ENV_FILE="$(cd .. && pwd)/.env"
+if [[ ! -e "$ENV_FILE" ]]; then
+    (umask 077; : > "$ENV_FILE")
+    echo "Created empty $ENV_FILE; add paper credentials after OpenStock starts."
+fi
+
+POETRY_VERSION="${POETRY_VERSION:-2.5.1}"
+if ! command -v poetry >/dev/null 2>&1; then
+    command -v curl >/dev/null 2>&1 || { echo "error: curl is required to install Poetry." >&2; exit 1; }
+    command -v python3 >/dev/null 2>&1 || { echo "error: Python 3 is required to install Poetry." >&2; exit 1; }
+    echo "Installing Poetry $POETRY_VERSION for the current user..."
+    curl -sSL https://install.python-poetry.org | python3 - --version "$POETRY_VERSION"
+    export PATH="$HOME/.local/bin:$PATH"
+fi
+
+poetry --version | grep -Eq 'version 2\.' || {
+    echo "error: Poetry 2.x is required; found: $(poetry --version 2>&1)" >&2
+    echo "       Set POETRY_VERSION to a supported 2.x version and rerun." >&2
+    exit 1
+}
+
+PYTHON_BIN=""
+for candidate in python3.12 python3; do
+    if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 12) else 1)' 2>/dev/null; then
+        PYTHON_BIN="$(command -v "$candidate")"
+        break
+    fi
+done
+if [[ -z "$PYTHON_BIN" ]]; then
+    echo "error: Python 3.12 is required. Install Python 3.12 and rerun npm start." >&2
+    exit 1
+fi
+
+poetry env use "$PYTHON_BIN"
+poetry install --with ai,ml,research --no-interaction --no-ansi
 
 # The research cycles import these at run time; fail here, not in the middle of a night's run.
 if ! poetry run python -c "import lightgbm, numpy, sklearn, pandas" 2>/dev/null; then
@@ -17,11 +51,33 @@ fi
 case "$(uname -s)" in
     Linux)
         poetry run python scripts/install_units.py
-        echo "Setup finished. Start services with: systemctl --user enable --now equity options"
+        systemctl --user daemon-reload
+        systemctl --user enable equity.service options.service
+        systemctl --user enable smart.timer momentum-paper.timer health.timer options-history-capture.timer rotate-logs.timer
+        for unit in equity.service options.service; do
+            if systemctl --user is-active --quiet "$unit"; then
+                systemctl --user restart "$unit"
+            else
+                systemctl --user start "$unit"
+            fi
+        done
+        systemctl --user start smart.timer momentum-paper.timer health.timer options-history-capture.timer rotate-logs.timer
+        echo "Algo Trader daemons and core timers are active. Account jobs wait safely for their paper credentials."
         ;;
     Darwin)
         poetry run python scripts/install_launchd.py
-        echo "Setup finished. Load the LaunchAgents using the commands printed above."
+        uid="$(id -u)"
+        domain="gui/$uid"
+        for name in equity options scheduler; do
+            label="com.openstock.algo.$name"
+            plist="$HOME/Library/LaunchAgents/$label.plist"
+            if launchctl print "$domain/$label" >/dev/null 2>&1; then
+                launchctl kickstart -k "$domain/$label"
+            else
+                launchctl bootstrap "$domain" "$plist"
+            fi
+        done
+        echo "Algo Trader daemons and the Eastern-time scheduler are active. Account jobs wait safely for their paper credentials."
         ;;
     *)
         echo "error: automatic Algo Trader services are supported on Linux (systemd) and macOS (launchd)." >&2

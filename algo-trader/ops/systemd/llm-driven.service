@@ -10,6 +10,7 @@ WorkingDirectory={ROOT}
 EnvironmentFile={ENV_FILE}
 Environment=PYTHONUNBUFFERED=1
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+ExecCondition={PYTHON} {ROOT}/scripts/credential_gate.py --service llm-driven
 ExecStart={PYTHON} -m strategies.llm_driven.ai_runner --ttl-minutes 180
 StandardOutput=append:{ROOT}/data/algo/logs/llm-silent-run.log
 StandardError=append:{ROOT}/data/algo/logs/llm-silent-run.log

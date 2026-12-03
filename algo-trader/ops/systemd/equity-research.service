@@ -11,6 +11,7 @@ WorkingDirectory={ROOT}
 EnvironmentFile={ENV_FILE}
 Environment=PYTHONUNBUFFERED=1
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+ExecCondition={PYTHON} {ROOT}/scripts/credential_gate.py --service equity-research
 # Equity research runs first; options research runs after it in the same process. A failure in either fails the unit.
 ExecStart={PYTHON} -m research.nightly
 ExecStart={PYTHON} scripts/prune_bar_cache.py --db data/algo_market.sqlite3 --cache-root data/research/bar-cache

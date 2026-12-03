@@ -21,7 +21,11 @@ def test_rendered_units_have_no_placeholders_or_root_settings(tmp_path):
         assert f"WorkingDirectory={ROOT}" in text
         assert f"EnvironmentFile={ROOT.parent / '.env'}" in text
         exec_line = next(line for line in text.splitlines() if line.startswith("ExecStart="))
-        assert exec_line.startswith("ExecStart=/venv/bin/python -m ") or exec_line.startswith("ExecStart=/venv/bin/python scripts/")
+        assert exec_line.startswith("ExecStart=/venv/bin/python ")
+        if path.name in {"equity.service", "options.service"}:
+            assert "wait_for_credentials.py" in exec_line
+        if path.name in {"health.service", "smart.service", "momentum-paper.service", "options-history-capture.service"}:
+            assert "ExecCondition=/venv/bin/python" in text
 
 
 def test_default_python_is_the_running_interpreter(tmp_path):

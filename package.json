@@ -9,7 +9,7 @@
   "scripts": {
     "test": "NODE_ENV=test node --test --test-reporter=dot",
     "test:verbose": "NODE_ENV=test node --test --test-reporter=spec",
-    "start": "node server.js",
+    "start": "node scripts/start-production.js",
     "demo": "node scripts/demo.js",
     "monitor": "node scripts/monitor.js",
     "check": "node scripts/check-pwa-assets.js && find . -path './node_modules' -prune -o -name '*.js' -type f -print0 | xargs -0 -n1 node --check",
