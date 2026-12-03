@@ -110,6 +110,7 @@ async function evaluateDemoCandidate(root, payload, bars, now = new Date()) {
         reason: 'Candidate data is incomplete.',
         evaluated_bar_at: null,
         chart_price: Number.isFinite(chartPrice) ? chartPrice : null,
+        data_resolution: bars?.evaluation_resolution || '5Min',
         parameters: strategyParameters(settings.min_add_drop_from_last_buy_pct),
     };
 

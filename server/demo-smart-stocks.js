@@ -140,19 +140,33 @@ function candidateBars(symbol, timestamp, chartRange) {
     if (!series || !Number.isFinite(markedAt)) return { daily_bars: [], intraday_bars: [] };
     const day = easternDay(markedAt);
     const week = tradingDayForWeek(day);
-    const startDay = chartRange === 'ALL' ? week : day;
-    const endDay = chartRange === 'ALL'
-        ? new Date(`${week}T00:00:00Z`).getTime() + 4 * DAY_MS
-        : new Date(`${day}T00:00:00Z`).getTime();
-    const intraday = series.intraday_5m.filter(row => {
-        const barDay = easternDay(row.t);
-        return chartRange === 'ALL'
-            ? barDay >= startDay && barDay <= new Date(endDay).toISOString().slice(0, 10)
-            : barDay === day;
-    }).map(row => ({ t: row.t, h: row.h, l: row.l, c: row.c }));
+    const weekEnd = new Date(`${week}T00:00:00Z`).getTime() + 4 * DAY_MS;
+    const weekEndDay = new Date(weekEnd).toISOString().slice(0, 10);
     const daily = series.daily.filter(row => easternDay(row.t) < day)
         .map(row => ({ t: row.t, h: row.h, l: row.l, c: row.c }));
-    return { daily_bars: daily, intraday_bars: intraday };
+    if (chartRange === '3M') {
+        const dailyBar = series.daily.filter(row => easternDay(row.t) === day).at(-1);
+        return {
+            daily_bars: daily,
+            intraday_bars: dailyBar ? [{ t: dailyBar.t, h: dailyBar.h, l: dailyBar.l, c: dailyBar.c }] : [],
+            evaluation_resolution: '1D',
+        };
+    }
+    if (chartRange === 'ALL') {
+        return {
+            daily_bars: daily,
+            intraday_bars: series.daily.filter(row => {
+                const barDay = easternDay(row.t);
+                return barDay >= week && barDay <= weekEndDay;
+            }).map(row => ({ t: row.t, h: row.h, l: row.l, c: row.c })),
+            evaluation_resolution: '1D',
+        };
+    }
+    const intraday = series.intraday_5m.filter(row => {
+        const barDay = easternDay(row.t);
+        return barDay === day;
+    }).map(row => ({ t: row.t, h: row.h, l: row.l, c: row.c }));
+    return { daily_bars: daily, intraday_bars: intraday, evaluation_resolution: '5Min' };
 }
 
 module.exports = { history, candidateBars, source: fixture.source };

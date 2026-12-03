@@ -1,5 +1,5 @@
 import { apiRequest } from './api.js';
-import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1&page-skeleton=2&smart-positions=3&smart-stock-charts=3&smart-candidates=8&candidate-markers=1&yfinance-bars=1&live-setting-review=1&mobile-pair-review=1&growth-curve=1';
+import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1&page-skeleton=2&smart-positions=3&smart-stock-charts=3&smart-candidates=8&candidate-markers=1&yfinance-bars=1&live-setting-review=1&mobile-pair-review=1&growth-curve=1&demo-daily-checks=1';
 import { renderResearchPage } from './algo-trader/research-view.js?v=3.5.3&research-control=3&loading-mark=1&combined-equity-options=1';
 import { renderSmartResearchPage } from './algo-trader/smart-research-view.js?candidate=4&smart-cash=1';
 import { mountResearchLab } from './algo-trader/research-lab.js?v=3.5.3&equity-runs=30';

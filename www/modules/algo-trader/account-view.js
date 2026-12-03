@@ -224,12 +224,18 @@ function renderPlanCheckResult(result, applying, applyError, demoMode) {
     const sellReturn = Number.isFinite(Number(sellTarget)) && entryReference > 0
         ? `Target ${escapeHtml(money(sellTarget))} · ${escapeHtml(signedPercent((Number(sellTarget) / entryReference - 1) * 100))} from ${escapeHtml(money(entryReference))} entry`
         : '';
+    const usesDailyDemoCandles = demoMode
+        && [entryEvaluation, exitEvaluation].some(evaluation => evaluation.data_resolution === '1D');
+    const resolutionNote = usesDailyDemoCandles
+        ? '<p class="smart-research-resolution-note">3M and ALL demo checks use daily Yahoo Finance candles; live Smart confirms signals on 5-minute bars.</p>'
+        : '';
     return `<div class="smart-research-result" aria-live="polite">
         <div class="smart-research-result-heading"><strong>Here’s what Smart saw</strong><span>${escapeHtml(result.exit.sell_signal === 'full_exit' ? 'Full exit' : result.exit.sell_signal === 'sideways_trim' ? 'Trim' : '')}</span></div>
         <div class="smart-research-result-grid">
             <article><strong class="${entryEvaluation.status === 'matched' ? 'matched' : entryEvaluation.status === 'not_matched' ? 'not-matched' : ''}">BUY · ${planResultLabel(entryEvaluation.status)}</strong><span>${escapeHtml(result.entry.symbol)} · ${escapeHtml(dateTime(result.entry.timestamp))} · ${escapeHtml(money(result.entry.price))}</span><p>${escapeHtml(entryEvaluation.reason || 'No entry reason was returned.')}</p>${entryRules ? `<small>${entryRules}</small>` : ''}</article>
             <article><strong class="${exitEvaluation.status === 'matched' ? 'matched' : exitEvaluation.status === 'not_matched' ? 'not-matched' : ''}">SELL · ${planResultLabel(exitEvaluation.status)}</strong><span>${escapeHtml(result.exit.symbol)} · ${escapeHtml(dateTime(result.exit.timestamp))} · ${escapeHtml(money(result.exit.price))}</span><p>${escapeHtml(exitEvaluation.reason || 'No exit reason was returned.')}</p>${sellReturn ? `<small>${sellReturn}</small>` : ''}</article>
         </div>
+        ${resolutionNote}
         <div class="smart-research-proposal"><strong>Research idea · ${escapeHtml(researchProposalTitle(proposal, result.execution_analysis?.proposal))}</strong><p>${escapeHtml(researchProposalCopy(result))}</p><small>Checking a pair never places an order.</small></div>
         ${renderSmartGrowthAdjustment(result.execution_analysis?.growth_adjustment)}
         ${renderLiveStrategyReview(result, applying, applyError, demoMode)}

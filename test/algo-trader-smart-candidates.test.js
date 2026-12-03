@@ -7,6 +7,7 @@ const Database = require('better-sqlite3');
 const { createSmartCandidate, checkSmartPair, listSmartCandidates, deleteSmartCandidate } = require('../server/algo-trader/smart-candidates');
 const { applySmartPairProposal } = require('../server/algo-trader/smart-pair-analysis');
 const { readSmartSettings } = require('../server/algo-trader/smart-settings');
+const demoSmartStocks = require('../server/demo-smart-stocks');
 
 test('Smart chart candidates are saved as research-only records in demo storage', async t => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openstock-smart-candidates-'));
@@ -66,6 +67,39 @@ test('demo pair checks evaluate real Yahoo Finance BUY and SELL chart points wit
     assert.ok(result.exit.evaluation.evaluated_bar_at);
     assert.equal(result.entry.evaluation.parameters.strategy_version, 'smart-pullback-research-v1');
     assert.equal(result.execution_analysis.available, false);
+});
+
+test('3M demo pairs use daily Yahoo Finance candles across the available SPCX and ANT histories', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openstock-smart-candidates-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const asOf = new Date('2026-12-03T23:00:00Z');
+
+    for (const symbol of ['SPCX', 'ANT']) {
+        const history = demoSmartStocks.history(symbol, '1y', asOf);
+        assert.ok(history.points.length >= 2);
+        const allRangeBars = demoSmartStocks.candidateBars(symbol, history.points.at(-1).recorded_at, 'ALL');
+        assert.equal(allRangeBars.evaluation_resolution, '1D');
+        assert.ok(allRangeBars.intraday_bars.length > 0);
+        const entryPoint = symbol === 'SPCX'
+            ? history.points.find(point => point.recorded_at.startsWith('2026-09-09T'))
+            : history.points.at(-2);
+        const exitPoint = symbol === 'SPCX'
+            ? history.points.find(point => point.recorded_at.startsWith('2026-09-10T'))
+            : history.points.at(-1);
+        assert.ok(entryPoint && exitPoint);
+
+        const result = await checkSmartPair(root, {
+            entry: { symbol, chart_range: '3M', timestamp: entryPoint.recorded_at, price: entryPoint.price },
+            exit: { symbol, chart_range: '3M', timestamp: exitPoint.recorded_at, price: exitPoint.price },
+        }, { demoMode: true });
+
+        assert.equal(result.entry.evaluation.data_resolution, '1D');
+        assert.equal(result.exit.evaluation.data_resolution, '1D');
+        assert.doesNotMatch(result.entry.evaluation.reason, /No completed Smart 5-minute bar/);
+        assert.doesNotMatch(result.exit.evaluation.reason, /No completed Smart 5-minute bar/);
+        if (symbol === 'SPCX') assert.notEqual(result.entry.evaluation.status, 'unverified');
+        else assert.match(result.entry.evaluation.reason, /completed sessions are available/);
+    }
 });
 
 test('Smart chart candidates pair exits to the open entry and preserve the one-cycle plan', async t => {

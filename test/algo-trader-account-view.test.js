@@ -60,7 +60,7 @@ test('Smart account checks one selected pair and shows its result without candid
             entry: { symbol: 'SPCX', side: 'buy', timestamp: '2026-11-02T14:30:00Z', price: 100, chart_range: '1D' },
             exit: { symbol: 'SPCX', side: 'sell', timestamp: '2026-11-03T14:30:00Z', price: 102, chart_range: '1W' },
             result: {
-                entry: { symbol: 'SPCX', timestamp: '2026-11-02T14:30:00Z', price: 100, evaluation: { status: 'not_matched', reason: 'Price is 5.10% below H20; active minimum is 6.72%.' } },
+                entry: { symbol: 'SPCX', timestamp: '2026-11-02T14:30:00Z', price: 100, evaluation: { status: 'not_matched', reason: 'Price is 5.10% below H20; active minimum is 6.72%.', data_resolution: '1D' } },
                 exit: { symbol: 'SPCX', timestamp: '2026-11-03T14:30:00Z', price: 102, evaluation: { status: 'matched', reason: 'SELL reached the full exit target.' } },
                 proposal: { kind: 'test_entry_threshold', title: 'Test an entry threshold adjustment', changes: [{ parameter: 'entry_drawdown_min_pct', current: 6.716, proposed: 5.1 }], summary: 'Research replay only.' },
             },
@@ -124,6 +124,7 @@ test('Smart account checks one selected pair and shows its result without candid
     assert.match(smart, /SELL · MATCH/);
     assert.match(smart, /Price is 5\.10% below H20; active minimum is 6\.72%/);
     assert.match(smart, /SELL reached the full exit target/);
+    assert.match(smart, /3M and ALL demo checks use daily Yahoo Finance candles/);
     assert.match(smart, /Try a small entry tweak/);
     assert.match(smart, /Try H20 entry minimum: 6\.72% → 5\.10%/);
     assert.equal((smart.match(/smart-candidate-chart-marker/g) || []).length, 2);
