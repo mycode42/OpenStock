@@ -10,6 +10,7 @@ WorkingDirectory={ROOT}
 EnvironmentFile={ENV_FILE}
 Environment=PYTHONUNBUFFERED=1
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+ExecCondition={PYTHON} {ROOT}/scripts/credential_gate.py --service llm-digest
 ExecStart={PYTHON} scripts/llm_report.py --prompt ops/prompts/llm-digest.md --snapshot --telegram
 StandardOutput=truncate:{ROOT}/data/algo/logs/llm-digest.log
 StandardError=append:{ROOT}/data/algo/logs/llm-digest.log

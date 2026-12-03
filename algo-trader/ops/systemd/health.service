@@ -10,6 +10,7 @@ WorkingDirectory={ROOT}
 EnvironmentFile={ENV_FILE}
 Environment=PYTHONUNBUFFERED=1
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+ExecCondition={PYTHON} {ROOT}/scripts/credential_gate.py --service health
 ExecStart={PYTHON} -m portfolio.healthcheck
 StandardOutput=append:{ROOT}/data/algo/logs/health.log
 StandardError=append:{ROOT}/data/algo/logs/health.log

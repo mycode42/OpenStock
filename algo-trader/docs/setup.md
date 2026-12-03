@@ -1,18 +1,25 @@
 # Algo Trader setup
 
-Part of the [OpenStock README](../../README.md#algo-trader-part-of-openstock-optional).
+Part of the [OpenStock production quick start](../../README.md#production-web-app-and-algo-trader).
 
 ## Requirements
 
-Python 3.12, Poetry 2.x, and a C/C++ compiler toolchain to build the optional Cython performance extensions. Python 3.13 is not supported yet. Automatic services are supported on Linux with systemd and macOS with launchd.
+Node.js 22 or newer, Python 3.12, Poetry 2.x, and a C/C++ compiler toolchain for the optional Cython performance extensions. Python 3.13 is not supported yet. Automatic services are supported on Linux with systemd and macOS with launchd. The OpenStock production launcher installs Poetry 2.x for the current user if it is missing; it does not use sudo. Python 3.12 and curl must be available for this bootstrap.
 
-## One command
+## One-command production setup
 
-```sh
-scripts/setup.sh                           # install Python dependencies and render OS-native user services
-```
+From the repository root, install Node dependencies and start the production app:
 
-The setup script installs Python dependencies and renders user-level service definitions without root. On Linux it writes systemd units to `~/.config/systemd/user`; on macOS it writes three LaunchAgents to `~/Library/LaunchAgents` (the two daemons and one timezone-aware timer scheduler). It does not start services or create `.env`. Review `.env` and the service commands before enabling anything. See [Operations](operations.md), [macOS launchd](macos-launchd.md), and [Scheduled automations](automations.md).
+    npm ci
+    npm start
+
+The website starts immediately while Algo Trader setup runs concurrently. Setup creates an empty root .env with private permissions only when absent, installs Poetry if needed, creates the Python environment, installs the Algo Trader dependencies, renders the OS-native definitions, and activates the supported services and core timers. Existing .env files are preserved. CI installs and tests the Python and Node projects, but intentionally does not launch persistent services.
+
+On Linux, setup installs user-level systemd units and starts the Equity and Options daemons plus Smart, Momentum paper, health, options-history, and log-rotation timers. On macOS it renders and bootstraps three LaunchAgents: Equity, Options, and the Eastern-time scheduler. The daemons wait safely for their corresponding paper credentials; timer jobs that need an account are skipped until those credentials are available. With no keys configured, this setup does not make broker requests or place orders.
+
+After the website and service framework are up, configure paper credentials in the root .env as [described in the Getting started tutorial](../../docs/getting-started.md). Restart the running OpenStock launcher (Ctrl-C, then npm start) to make the daemons and scheduler reload the file. Optional LLM/report timers and ThetaData remain disabled unless explicitly enabled. If Algo setup fails, the website stays available; resolve the setup error and rerun npm start.
+
+To run only the website, use OPENSTOCK_SKIP_ALGO_SETUP=1 npm start. For Demo mode, use npm run demo; Demo does not install or start production services.
 
 ## Environment
 

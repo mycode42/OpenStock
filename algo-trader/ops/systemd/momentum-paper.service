@@ -9,6 +9,7 @@ TimeoutStartSec=30min
 WorkingDirectory={ROOT}
 EnvironmentFile={ENV_FILE}
 Environment=PYTHONUNBUFFERED=1
+ExecCondition={PYTHON} {ROOT}/scripts/credential_gate.py --service momentum-paper
 ExecStart={PYTHON} -m execution.momentum_paper --scheduled
 StandardOutput=append:{ROOT}/data/algo/logs/momentum-paper.log
 StandardError=append:{ROOT}/data/algo/logs/momentum-paper.log

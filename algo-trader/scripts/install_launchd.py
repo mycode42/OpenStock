@@ -57,7 +57,8 @@ def install(target: Path | None = None, root: Path | None = None, python: str | 
         log_path.chmod(0o600)
     agents: dict[str, dict] = {}
     for name, command in AGENTS.items():
-        args = [python, str(root / "scripts" / "launchd_exec.py"), "--env-file", str(env_file), "--commands-json", json.dumps([command], separators=(",", ":"))]
+        guarded = [python, str(root / "scripts" / "wait_for_credentials.py"), "--service", name, "--", python, *command]
+        args = [python, str(root / "scripts" / "launchd_exec.py"), "--env-file", str(env_file), "--commands-json", json.dumps([guarded], separators=(",", ":"))]
         agents[name] = _plist(f"com.openstock.algo.{name}", args, root, log_dir / f"{name}.log", keep_alive=True)
     scheduler_args = [python, str(root / "scripts" / "launchd_scheduler.py"), "--root", str(root), "--env-file", str(env_file)]
     agents["scheduler"] = _plist("com.openstock.algo.scheduler", scheduler_args, root, log_dir / "launchd-scheduler.log", keep_alive=True)

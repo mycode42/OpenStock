@@ -43,8 +43,25 @@ def test_paid_and_subscription_timers_are_opt_in():
     now = datetime(2026, 12, 3, 20, 0)
     enabled = {job["name"] for job in due_jobs(jobs, now, {})}
     assert "equity-research" not in enabled and "theta-pipeline" not in enabled
-    enabled = {job["name"] for job in due_jobs(jobs, now, {"OPENSTOCK_ENABLE_LLM_TIMERS": "1", "OPENSTOCK_ENABLE_THETA_TIMER": "1"})}
+    configured = {
+        "OPENSTOCK_ENABLE_LLM_TIMERS": "1", "OPENSTOCK_ENABLE_THETA_TIMER": "1",
+        "ALPACA_EQUITY_API_KEY": "paper-key", "ALPACA_EQUITY_API_SECRET": "paper-secret",
+        "ALPACA_EQUITY_ACCOUNT_ID": "paper-account", "OPENAI_API_KEY": "test-key",
+        "THETA_DATA_API_KEY": "test-key",
+    }
+    enabled = {job["name"] for job in due_jobs(jobs, now, configured)}
     assert {"equity-research", "theta-pipeline"} <= enabled
+
+
+def test_scheduled_account_jobs_wait_for_their_paper_account_credentials():
+    jobs = parse_timers(ROOT)
+    now = datetime(2026, 12, 3, 10, 0)
+    assert "smart" not in {job["name"] for job in due_jobs(jobs, now, {})}
+    env = {
+        "ALPACA_SMART_API_KEY": "paper-key", "ALPACA_SMART_API_SECRET": "paper-secret",
+        "ALPACA_SMART_ACCOUNT_ID": "paper-account",
+    }
+    assert "smart" in {job["name"] for job in due_jobs(jobs, now, env)}
 
 
 def test_installer_writes_user_launchagents_without_credentials(tmp_path):
