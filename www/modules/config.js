@@ -65,6 +65,7 @@ export function createConfig({ request: af, reload, notify }) {
     // It is hidden in the public demo, where the list is sample data.
     function addStockForm() {
         if (document.documentElement.dataset.demo === '1') return '';
+        if (orders.mode === 'setup_required') return '<div class="config-setup-required">Connect the manual Alpaca account in .env and restart OpenStock before adding symbols.</div>';
         return `<form class="config-stock-add" aria-label="Add a stock">
             <div class="config-stock-add-head"><strong>Add a stock</strong><span class="config-stock-add-note">A tradable US equity on Alpaca. Add its alerts afterwards with Manage alerts.</span></div>
             <div class="config-stock-add-fields">
@@ -235,7 +236,7 @@ export function createConfig({ request: af, reload, notify }) {
         const demoMode = inDemoMode();
         body.innerHTML = `<header class="config-header"><div><h1>Configure</h1><p class="subtitle">Alpaca watchlist: alert levels, <span class="config-real-word">real-order switches and </span>one-time percentage moves.</p><div class="config-overview"><span><strong>${activeCount}</strong> monitored</span><span><strong>${heldCount}</strong> held</span><span class="config-real-count"><strong>${realCount}</strong> with real orders</span><span>Account: <strong>${demoMode ? 'demo' : escapeHtml(orders.mode)}</strong></span></div></div>
             <div class="config-search"><input id="config-stock-filter" type="search" placeholder="Filter symbols" aria-label="Filter symbols" value="${escapeHtml(stockFilter)}"></div></header>
-            <div class="config-stock-list">${stocks.length ? stocks.map(stockCard).join('') : '<p class="journal-empty">No Alpaca watchlist symbols yet.</p>'}<div class="config-filter-empty empty-state" hidden>No symbols match this filter.</div></div>${addStockForm()}${retiredSection()}`;
+            <div class="config-stock-list">${stocks.length ? stocks.map(stockCard).join('') : '<div class="watchlist-empty-line"><strong>Your watchlist is empty</strong><span>Add SPCX, ANT, or another US stock below to begin monitoring.</span></div>'}<div class="config-filter-empty empty-state" hidden>No symbols match this filter.</div></div>${addStockForm()}${retiredSection()}`;
         if (pendingLevelId) {
             const row = container.querySelector(`[data-alert-id="${CSS.escape(String(pendingLevelId))}"]`);
             row?.classList.add('is-focused');

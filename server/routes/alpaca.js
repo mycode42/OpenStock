@@ -39,7 +39,11 @@ function requireLiveToken(req, res, next) {
 
 module.exports = function registerAlpacaRoutes({ app }) {
     app.get('/api/alpaca/orders/config', (req, res) => {
-        res.json({ orders: orders.publicSettings(orderEnvironment(req)) });
+        const settings = orders.publicSettings(orderEnvironment(req));
+        if (!req.app.locals.demoMode && typeof req.app.locals.alpacaClient.isConfigured === 'function' && !req.app.locals.alpacaClient.isConfigured()) {
+            settings.mode = 'setup_required';
+        }
+        res.json({ orders: settings });
     });
 
     app.get('/api/alpaca/orders', (req, res) => {

@@ -17,7 +17,7 @@ The repository contains a Node.js web app and an optional Python Algo Trader sub
 
 The Node service serves the browser UI and API, and runs the configured dashboard monitor cycle. It uses one SQLite database for watchlist, journal and application state. Demo mode is selected when the manual Alpaca credentials are missing; npm run demo explicitly selects the isolated simulator database and fake broker.
 
-The Algo Trader Python processes are separate user services/timers. They use their own files and data under algo-trader/data; the Node routes expose selected account, research and history information to the UI. Equity and its options sleeve share an Alpaca account. Smart and Momentum are independent paper accounts.
+The Algo Trader Python processes are separate user services/timers. They use their own files and data under algo-trader/data; the Node routes expose selected account, research and history information to the UI. Equity and its options sleeve share an Alpaca account. Smart and Momentum are independent paper accounts. The recommended new setup configures the Dashboard with the same Equity paper credentials; a separate manual account is optional.
 
 ## Security boundaries
 

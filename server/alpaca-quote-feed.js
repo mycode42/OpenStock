@@ -8,6 +8,9 @@ function createAlpacaQuoteFeed({ app, now = () => new Date(), refreshMs = Number
     let inflight = null;
 
     async function refresh() {
+        if (!app.locals.demoMode && typeof app.locals.alpacaClient.isConfigured === 'function' && !app.locals.alpacaClient.isConfigured()) {
+            return { observed_at: now().toISOString(), refresh_ms: ttlMs, feed: null, prices: [] };
+        }
         const stocks = configuredWatchlist(app.locals.db);
         const result = await app.locals.alpacaClient.getLatestQuotes(stocks.map(stock => stock.symbol));
         return {

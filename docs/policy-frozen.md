@@ -65,7 +65,9 @@ These are the rules that still reject or suppress, grouped. The exact messages a
 
 - **2026-11-11, one-shot real orders.** At Andreas's explicit request, a real order on an alert level is spent when the level fires. The level's real order is cleared once it has fired, whether or not the order request succeeded. Setting a real order again needs the order token. This adds no gate message.
 
-- **2026-11-11, live manual account.** At Andreas's explicit request, the OpenStock manual account uses the live Alpaca endpoint, opted in with `ALPACA_ALLOW_LIVE=1` and the order token, because Alpaca allows three paper accounts and the manual account is needed for real dashboard trading. The per-order cap and the live daily cap still apply. The algo equity, options and momentum accounts stay on paper.
+- **2026-11-11, live manual account (superseded 2026-12-03).** The OpenStock manual account was configured to use the live Alpaca endpoint, opted in with `ALPACA_ALLOW_LIVE=1` and the order token, while Algo Trader accounts stayed on paper.
+
+- **2026-12-03, Dashboard account default updated.** At Andreas's request, the recommended new-install setup uses the Equity paper account for the Dashboard/manual account too: copy the Equity key and secret into the manual credential fields. This keeps the configured Algo Trader allocation to three paper accounts (Equity/Options, Smart, Momentum) without implementing an automatic credential fallback. A separate manual account remains an option; use its own credentials and endpoint, including a live account when truly separate Dashboard trading is desired. The live-order safeguards still apply.
 
 - **2026-11-11, momentum paper book.** At Andreas's explicit request, a quarterly cross-sectional momentum book (top five by six-month momentum, equal weight) runs on its own paper account (`ALPACA_MOMENTUM_*`), never the algo account. It is dry run by default; `--submit` places orders once per quarter. Exits and trims are marketable limits; buys rest at the bid. Orders pass the existing per-order cap. The book is research on paper and has no live capital.
 

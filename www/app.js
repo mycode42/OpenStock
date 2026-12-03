@@ -1,13 +1,13 @@
 import { apiRequest } from './modules/api.js';
 import { createState, sortedStocks, indexStocks } from './modules/state.js';
 import { createCharts } from './modules/charts.js?demo-mode=1&alpaca-usd-only=1';
-import { createDashboard } from './modules/dashboard.js?title-cleanup=1&skeleton=1&demo-mode=1&alpaca-usd-only=1&silent-abort=1';
+import { createDashboard } from './modules/dashboard.js?title-cleanup=1&skeleton=1&demo-mode=1&alpaca-usd-only=1&silent-abort=1&empty-watchlist=3';
 import { createJournal } from './modules/journal.js?trade-pagination=2&title-cleanup=1&alpaca-usd-only=1&equity-periods=1&demo-trade-history=1&daily-right-align=1&equity-geometry=1&journal-loading=1&donation-popup=2';
 import { createDonationPopup } from './modules/donation-popup.js?donation-popup=3';
 import { shimmerLine } from './modules/skeletons.js?shimmer=1';
 import { createAlgoTrader } from './modules/algo-trader.js?v=3.5.3&progressive-history=2&research-control=9&research-lab=3&options-api-guard=1&strategy-scorecard=2&appearance=1&optimizer-table=1&chart-range=1&coordinator-regime=1&research-page=1&demo-mode=1&split-modules=1&momentum-demo=2&life-pl=1&loading-mark=1&smart-pullback=1&smart-research=4&page-skeleton=2&smart-cash=1&smart-positions=3&smart-stock-charts=3';
 import { createSettings } from './modules/settings.js';
-import { createConfig } from './modules/config.js?v=3.5.3&demo-real=3';
+import { createConfig } from './modules/config.js?v=3.5.3&demo-real=3&empty-watchlist=3';
 import { createAlgoUniverse } from './modules/algo-universe.js?cards=1&demo-mode=1&page-skeleton=1';
 
 const state = createState();
@@ -30,15 +30,58 @@ function dt(id) { document.getElementById(id)?.classList.toggle('open'); }
 async function af(path, options={}, onError) { return apiRequest(path, options, (message, details)=>onError ? onError(message, details) : showA(message,'error')); }
 apiRequest('/demo-status').then(status => {
     if (!status) return;
-    const demoMode = status?.demo_mode === true;
+    const demoMode = status.demo_mode === true;
     donationPopup.setMode(demoMode);
-    if (!demoMode) return;
-    document.documentElement.dataset.demo = '1';
-    const banner = document.getElementById('demo-mode-banner');
-    if (banner) banner.hidden = false;
-    const footerLink = document.getElementById('demo-version-footer');
-    if (footerLink) footerLink.hidden = false;
+    if (demoMode) {
+        document.documentElement.dataset.demo = '1';
+        const banner = document.getElementById('demo-mode-banner');
+        if (banner) banner.hidden = false;
+        const footerLink = document.getElementById('demo-version-footer');
+        if (footerLink) footerLink.hidden = false;
+    }
+    showStartupStatus(status);
 });
+function showStartupStatus(status) {
+    const popup = document.getElementById('startup-status-popup');
+    if (!popup) return;
+    const mode = status.mode || (status.demo_mode ? 'demo' : status.alpaca_configured ? status.account_mode : 'setup_required');
+    if (mode === 'demo') return;
+    const copy = {
+        setup_required: ['OpenStock is ready for setup', 'No Alpaca account is connected yet. This normal start is not using simulated demo data. Add the manual-account API keys to .env and restart; use npm run demo only when you want the isolated simulated demo.'],
+        paper: ['Paper account endpoint configured', 'OpenStock is configured for the Alpaca paper endpoint. The broker connection has not been verified yet, and no order is placed automatically.'],
+        live: ['Live account endpoint configured', 'OpenStock is configured for Alpaca’s live endpoint. The broker connection has not been verified yet; live orders remain subject to the existing safety controls.'],
+        demo: ['Demo mode is active', 'Quotes and account activity are simulated in an isolated demo database. No broker is contacted.'],
+    }[mode] || ['OpenStock startup status', 'Review the OpenStock services managed by this process.'];
+    document.getElementById('startup-status-title').textContent = copy[0];
+    document.getElementById('startup-status-message').textContent = copy[1];
+    const list = document.getElementById('startup-status-services');
+    list.replaceChildren();
+    const stateLabel = state => ({ active: 'Active', starting: 'Starting', waiting_for_credentials: 'Waiting for credentials', not_started: 'Not started', stopped: 'Stopped' }[state] || state || 'Unknown');
+    for (const service of status.services || []) {
+        const item = document.createElement('li');
+        const name = document.createElement('strong');
+        const state = document.createElement('span');
+        name.textContent = service.name;
+        const interval = service.state === 'active'
+            ? service.interval_seconds ? ' · every ' + service.interval_seconds + ' s' : service.interval_minutes ? ' · every ' + service.interval_minutes + ' min' : ''
+            : '';
+        state.textContent = stateLabel(service.state) + interval;
+        item.append(name, state);
+        list.append(item);
+    }
+    const setup = document.getElementById('startup-status-setup');
+    setup.hidden = !(status.setup || []).length;
+    setup.textContent = (status.setup || []).join(' · ');
+    popup.querySelector('.startup-status-primary').hidden = mode === 'demo';
+    const signature = mode + ':' + (status.services || []).map(service => service.name + '=' + service.state).join(',');
+    try {
+        if (localStorage.getItem('openstock.startup-status.v1') === signature) return;
+        localStorage.setItem('openstock.startup-status.v1', signature);
+    } catch {}
+    popup.hidden = false;
+    popup.querySelector('.startup-status-close')?.focus();
+    popup.querySelectorAll('[data-startup-dismiss]').forEach(button => button.addEventListener('click', () => { popup.hidden = true; }, { once: true }));
+}
 const charts = createCharts({ request:af, historyCache:state.historyCache });
 function renderCurrentPage() { const page=pageFromHash(); showPage(page); if(page==='dashboard')dashboard.renderDashboard(); else if(page==='journal')journal.renderJournal(); else if(page==='algo-trader')algoTrader.render(); else if(page==='algo-research')algoTrader.renderResearch(); else if(page==='algo-universe')algoUniverse.render(); else if(page==='settings')settings.render(); }
 const context = { getStocks:()=>state.stocks, getStockMap:()=>state.stockMap, getTrades:()=>state.trades, getTradePagination:()=>state.tradePagination, getCapitalEvents:()=>state.capitalEvents, getAnalytics:()=>state.analytics, request:af, replaceStocks, upsertStock, removeStockFromState, beginStockMutation, isCurrentStockMutation, getStockRevision:()=>stockRevision, incrementStockRevision:()=>++stockRevision, showA, renderCurrentPage, reloadCurrentPage:()=>loadPage(pageFromHash()), pageFromHash, nav, charts, setJournalPage:page=>{state.journalPage=page;}, reloadJournal:(page=state.journalPage)=>loadPage('journal', page) };
