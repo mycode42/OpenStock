@@ -1,7 +1,9 @@
 """Research-only evaluation of chart-marked Smart opportunities.
 
 This module calls the same deterministic signal and target helpers as the
-paper runner. It never reads account state or creates orders.
+paper runner. It can compare against a partial available-history high, but
+marks that result as research-only and never enables live H20 eligibility.
+It never reads account state or creates orders.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from smart import pullback_candidate as candidate
 
 
 ET = ZoneInfo("America/New_York")
-VERSION = "smart-pullback-research-v1"
+VERSION = "smart-pullback-research-v2"
 CHART_INTERVALS = {
     "1D": timedelta(minutes=5),
     "1W": timedelta(minutes=30),
@@ -139,11 +141,18 @@ def evaluate_candidate(payload: dict) -> dict:
             if stamp and stamp.astimezone(ET).date() < selected["local"].date() and math.isfinite(high) and high > 0:
                 daily_highs.append((stamp, high))
         daily_highs.sort(key=lambda row: row[0])
-        anchor = candidate.reference_high([high for _, high in daily_highs])
-        result["reference_high"] = anchor
-        if anchor is None:
-            result["reason"] = f"Only {len(daily_highs)} completed sessions are available; Smart needs {candidate.REFERENCE_SESSIONS} for H20."
+        available_sessions = len(daily_highs)
+        reference_highs = [high for _, high in daily_highs[-candidate.REFERENCE_SESSIONS:]]
+        reference_sessions_used = len(reference_highs)
+        result["reference_sessions_available"] = available_sessions
+        result["reference_sessions_used"] = reference_sessions_used
+        result["reference_basis"] = "available_history_high" if available_sessions < candidate.REFERENCE_SESSIONS else "h20"
+        result["live_eligible"] = available_sessions >= candidate.REFERENCE_SESSIONS
+        if not reference_highs:
+            result["reason"] = f"No completed sessions are available; Smart needs {candidate.REFERENCE_SESSIONS} for H20."
             return result
+        anchor = max(reference_highs)
+        result["reference_high"] = anchor
         drawdown = 1.0 - selected["close"] / anchor
         location = candidate.session_location(selected["close"], session_low, session_high)
         result["drawdown_pct"] = drawdown * 100
@@ -156,17 +165,27 @@ def evaluate_candidate(payload: dict) -> dict:
             result["status"] = "not_matched"
             minimum = candidate.ENTRY_DRAWDOWN_MIN * 100
             maximum = candidate.ENTRY_DRAWDOWN_MAX * 100
+            reference_label = "available-history high" if not result["live_eligible"] else "H20"
             if drawdown < candidate.ENTRY_DRAWDOWN_MIN or drawdown > candidate.ENTRY_DRAWDOWN_MAX:
-                result["reason"] = f"Price is {drawdown * 100:.2f}% below H20; the active band is {minimum:.2f}%–{maximum:.2f}%."
+                result["reason"] = f"Price is {drawdown * 100:.2f}% below the {reference_label}; the active band is {minimum:.2f}%–{maximum:.2f}%."
             elif location is not None and location > candidate.SESSION_RANGE_LOCATION_MAX:
                 result["reason"] = f"Price is in the upper {100 - location * 100:.1f}% of the session range; Smart requires the lower half."
             else:
                 result["reason"] = "The selected bar does not satisfy the active H20 pullback pattern."
+            if not result["live_eligible"]:
+                result["reason"] += f" Research comparison uses {reference_sessions_used} of {candidate.REFERENCE_SESSIONS} available sessions; live Smart still waits for a full H20."
             return result
+        if not result["live_eligible"]:
+            reason = (
+                f"Matches the pullback band and lower-half session rule against the highest of {reference_sessions_used} available completed sessions. "
+                f"Research comparison only; live Smart still requires {candidate.REFERENCE_SESSIONS} sessions for H20."
+            )
+        else:
+            reason = "Matches the active H20 pullback band and lower-half session-range rule."
         result.update({
             "status": "matched",
             "matches_signal": True,
-            "reason": "Matches the active H20 pullback band and lower-half session-range rule.",
+            "reason": reason,
             "confidence_pct": signal.confidence * 100,
         })
         return result

@@ -65,6 +65,8 @@ async function analyzeSmartPair(root, result, { demoMode = false } = {}) {
     const entryEvaluation = result?.entry?.evaluation || {};
     const exitEvaluation = result?.exit?.evaluation || {};
     const selectedAt = entryEvaluation.evaluated_bar_at || result?.entry?.timestamp;
+    const limitedHistory = entryEvaluation.reference_basis === 'available_history_high'
+        && entryEvaluation.live_eligible === false;
     const selectedTime = stamp(selectedAt);
     const selectedDay = dayOf(selectedAt);
     const decisions = (Array.isArray(state.decisions) ? state.decisions : [])
@@ -139,7 +141,7 @@ async function analyzeSmartPair(root, result, { demoMode = false } = {}) {
         observed_add_drop_pct: Number.isFinite(observedDropPct) ? Number(observedDropPct.toFixed(4)) : null,
         pending_order: pendingApplies,
         proposal: null,
-        growth_adjustment: bothMatched && positionApplies
+        growth_adjustment: bothMatched && positionApplies && !limitedHistory
             ? buildSmartGrowthAdjustment({
                 lastBuyPrice,
                 selectedPrice: checkedPrice,
@@ -148,6 +150,14 @@ async function analyzeSmartPair(root, result, { demoMode = false } = {}) {
             : null,
         explanation: '',
     };
+
+    if (limitedHistory) {
+        const used = Number(entryEvaluation.reference_sessions_used) || 0;
+        const required = Number(settingsSnapshot.reference_sessions) || 20;
+        const outcome = entryEvaluation.status === 'matched' ? 'matched' : 'was compared';
+        analysis.explanation = `${symbol} ${outcome} against the highest of ${used} available sessions. This is a research comparison only; Smart needs ${required} completed sessions for H20, so this pair cannot support a live setting change.`;
+        return analysis;
+    }
 
     if (daemonSubmittedBuy) {
         analysis.explanation = 'The daemon history shows a BUY order was already submitted on the checked bar.';

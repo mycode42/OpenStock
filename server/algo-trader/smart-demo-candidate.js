@@ -83,7 +83,7 @@ function sessionLocation(price, low, high) {
 
 function strategyParameters(addDropPct) {
     return {
-        strategy_version: 'smart-pullback-research-v1',
+        strategy_version: 'smart-pullback-research-v2',
         bar_timeframe: SMART_SETTINGS.bar_timeframe,
         reference_sessions: REFERENCE_SESSIONS,
         entry_drawdown_min_pct: Number(SMART_SETTINGS.entry_drawdown_min_pct.toFixed(6)),
@@ -153,11 +153,17 @@ async function evaluateDemoCandidate(root, payload, bars, now = new Date()) {
             })
             .sort((left, right) => left.at - right.at);
         const referenceSessions = REFERENCE_SESSIONS;
-        if (dailyHighs.length < referenceSessions) {
-            result.reason = `Only ${dailyHighs.length} completed sessions are available; Smart needs ${referenceSessions} for H20.`;
+        const referenceHighs = dailyHighs.slice(-referenceSessions);
+        const liveEligible = dailyHighs.length >= referenceSessions;
+        result.reference_sessions_available = dailyHighs.length;
+        result.reference_sessions_used = referenceHighs.length;
+        result.reference_basis = liveEligible ? 'h20' : 'available_history_high';
+        result.live_eligible = liveEligible;
+        if (!referenceHighs.length) {
+            result.reason = `No completed sessions are available; Smart needs ${referenceSessions} for H20.`;
             return result;
         }
-        const anchor = Math.max(...dailyHighs.slice(-referenceSessions).map(row => row.high));
+        const anchor = Math.max(...referenceHighs.map(row => row.high));
         const drawdown = 1 - selected.close / anchor;
         const location = sessionLocation(selected.close, sessionLow, sessionHigh);
         const minimum = SMART_SETTINGS.entry_drawdown_min_pct / 100;
@@ -168,12 +174,16 @@ async function evaluateDemoCandidate(root, payload, bars, now = new Date()) {
         const matches = drawdown >= minimum && drawdown <= maximum
             && location <= SMART_SETTINGS.session_range_location_max_pct / 100;
         if (!matches) {
+            const referenceName = liveEligible ? 'H20' : 'the available-history high';
             if (drawdown < minimum || drawdown > maximum) {
-                result.reason = `Price is ${result.drawdown_pct.toFixed(2)}% below H20; the active band is ${(minimum * 100).toFixed(2)}%–${(maximum * 100).toFixed(2)}%.`;
+                result.reason = `Price is ${result.drawdown_pct.toFixed(2)}% below ${referenceName}; the active band is ${(minimum * 100).toFixed(2)}%–${(maximum * 100).toFixed(2)}%.`;
             } else if (location > SMART_SETTINGS.session_range_location_max_pct / 100) {
                 result.reason = `Price is in the upper ${(100 - location * 100).toFixed(1)}% of the session range; Smart requires the lower half.`;
             } else {
                 result.reason = 'The selected bar does not satisfy the active H20 pullback pattern.';
+            }
+            if (!liveEligible) {
+                result.reason += ` Research comparison uses ${referenceHighs.length} of ${referenceSessions} available sessions; live Smart still waits for a full H20.`;
             }
             result.status = 'not_matched';
             return result;
@@ -185,7 +195,9 @@ async function evaluateDemoCandidate(root, payload, bars, now = new Date()) {
             : Math.min(1, Math.max(0.5, 0.5 + 0.5 * (drawdown - confidenceFloor) / (confidenceFull - confidenceFloor)));
         result.status = 'matched';
         result.matches_signal = true;
-        result.reason = 'Matches the active H20 pullback band and lower-half session-range rule.';
+        result.reason = liveEligible
+            ? 'Matches the active H20 pullback band and lower-half session-range rule.'
+            : `Matches the pullback band and lower-half session rule against the highest of ${referenceHighs.length} available completed sessions. Research comparison only; live Smart still requires ${referenceSessions} sessions for H20.`;
         result.confidence_pct = confidence * 100;
         return result;
     }

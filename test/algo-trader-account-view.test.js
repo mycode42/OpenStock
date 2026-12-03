@@ -165,6 +165,19 @@ test('Smart account checks one selected pair and shows its result without candid
             },
         } },
     }).html;
+    const limitedHistorySmart = renderAccountPage({
+        mode: 'smart', snapshot: { ...snapshot, demo_mode: false }, settings: {}, range: '1D', activityPage: 0, charts, stockCharts,
+        smartPair: { result: {
+            entry: { symbol: 'ANT', timestamp: '2026-12-03T19:50:00Z', price: 10.4, evaluation: {
+                status: 'matched', reference_basis: 'available_history_high', reference_sessions_used: 8,
+                reason: 'Research comparison only; live Smart still requires 20 sessions for H20.',
+                parameters: { reference_sessions: 20, entry_drawdown_min_pct: 6.72, entry_drawdown_max_pct: 26.61, session_range_location_max_pct: 50 },
+            } },
+            exit: { symbol: 'ANT', timestamp: '2026-12-03T23:05:00Z', price: 10.8, evaluation: { status: 'matched', reason: 'SELL matches target.' } },
+            proposal: { title: 'Keep the current plan', summary: 'Both points match.' },
+            execution_analysis: { available: false },
+        } },
+    }).html;
 
     assert.match(smart, /Smart account stock charts/);
     assert.match(smart, /Yahoo Finance · yfinance · through 2026-12-02/);
@@ -214,6 +227,8 @@ test('Smart account checks one selected pair and shows its result without candid
     assert.match(liveSmart, /name="order_token"/);
     assert.doesNotMatch(demoLiveSmart, /data-smart-apply-proposal=/);
     assert.match(demoLiveSmart, /Live setting changes are unavailable in demo mode/);
+    assert.match(limitedHistorySmart, /Available high · 8\/20 sessions/);
+    assert.match(limitedHistorySmart, /Research comparison only; live Smart still requires 20 sessions for H20/);
     assert.match(smart, /data-stock-range="1D" aria-pressed="false">1D/);
     assert.match(smart, /data-stock-range="1W" aria-pressed="true">1W/);
     assert.match(smart, /data-stock-range="1M" aria-pressed="false">1M/);

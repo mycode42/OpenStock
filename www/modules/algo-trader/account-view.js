@@ -215,8 +215,13 @@ function renderPlanCheckResult(result, applying, applyError, demoMode) {
     const parameters = entryEvaluation.parameters || {};
     const hasEntryBand = Number.isFinite(Number(parameters.entry_drawdown_min_pct))
         && Number.isFinite(Number(parameters.entry_drawdown_max_pct));
+    const referenceSessions = Number(parameters.reference_sessions ?? 20);
+    const usedReferenceSessions = Number(entryEvaluation.reference_sessions_used);
+    const referenceLabel = entryEvaluation.reference_basis === 'available_history_high'
+        ? `Available high · ${Number.isFinite(usedReferenceSessions) ? usedReferenceSessions : 0}/${referenceSessions} sessions`
+        : `H20 ${escapeHtml(String(parameters.reference_sessions ?? '—'))}`;
     const entryRules = hasEntryBand
-        ? `H20 ${escapeHtml(String(parameters.reference_sessions ?? '—'))} · entry band ${escapeHtml(Number(parameters.entry_drawdown_min_pct).toFixed(2))}–${escapeHtml(Number(parameters.entry_drawdown_max_pct).toFixed(2))}% · session range ≤${escapeHtml(String(parameters.session_range_location_max_pct ?? '—'))}%`
+        ? `${referenceLabel} · entry band ${escapeHtml(Number(parameters.entry_drawdown_min_pct).toFixed(2))}–${escapeHtml(Number(parameters.entry_drawdown_max_pct).toFixed(2))}% · session range ≤${escapeHtml(String(parameters.session_range_location_max_pct ?? '—'))}%`
         : '';
     const sellTarget = exitEvaluation.sell_signal === 'full_exit' ? exitEvaluation.sell_targets?.full_exit
         : exitEvaluation.sell_signal === 'sideways_trim' ? exitEvaluation.sell_targets?.sideways_trim : null;

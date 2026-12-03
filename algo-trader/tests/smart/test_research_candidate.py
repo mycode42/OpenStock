@@ -36,7 +36,29 @@ def test_buy_candidate_matches_shared_h20_signal_and_session_range():
     assert result["reference_high"] == 100
     assert abs(result["drawdown_pct"] - 10) < 1e-9
     assert result["session_range"] == {"low": 88, "high": 96}
-    assert result["parameters"]["strategy_version"] == "smart-pullback-research-v1"
+    assert result["parameters"]["strategy_version"] == "smart-pullback-research-v2"
+
+
+def test_buy_candidate_uses_short_available_history_for_research_only():
+    result = evaluate_candidate(_input(daily_bars=_daily_history()[:8]))
+
+    assert result["status"] == "matched"
+    assert result["reference_high"] == 100
+    assert result["reference_sessions_available"] == 8
+    assert result["reference_sessions_used"] == 8
+    assert result["reference_basis"] == "available_history_high"
+    assert result["live_eligible"] is False
+    assert "Research comparison only" in result["reason"]
+    assert "still requires 20 sessions for H20" in result["reason"]
+
+
+def test_buy_candidate_without_any_completed_history_stays_unverified():
+    result = evaluate_candidate(_input(daily_bars=[]))
+
+    assert result["status"] == "unverified"
+    assert result["reference_sessions_available"] == 0
+    assert result["live_eligible"] is False
+    assert "No completed sessions are available" in result["reason"]
 
 
 def test_buy_candidate_reports_current_h20_range_mismatch():

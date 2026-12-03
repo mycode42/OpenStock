@@ -65,7 +65,7 @@ test('demo pair checks evaluate real Yahoo Finance BUY and SELL chart points wit
     assert.notEqual(result.exit.evaluation.status, 'unverified');
     assert.ok(result.entry.evaluation.evaluated_bar_at);
     assert.ok(result.exit.evaluation.evaluated_bar_at);
-    assert.equal(result.entry.evaluation.parameters.strategy_version, 'smart-pullback-research-v1');
+    assert.equal(result.entry.evaluation.parameters.strategy_version, 'smart-pullback-research-v2');
     assert.equal(result.execution_analysis.available, false);
 });
 
@@ -97,8 +97,13 @@ test('3M demo pairs use daily Yahoo Finance candles across the available SPCX an
         assert.equal(result.exit.evaluation.data_resolution, '1D');
         assert.doesNotMatch(result.entry.evaluation.reason, /No completed Smart 5-minute bar/);
         assert.doesNotMatch(result.exit.evaluation.reason, /No completed Smart 5-minute bar/);
-        if (symbol === 'SPCX') assert.notEqual(result.entry.evaluation.status, 'unverified');
-        else assert.match(result.entry.evaluation.reason, /completed sessions are available/);
+        assert.notEqual(result.entry.evaluation.status, 'unverified');
+        if (symbol === 'ANT') {
+            assert.equal(result.entry.evaluation.reference_basis, 'available_history_high');
+            assert.equal(result.entry.evaluation.live_eligible, false);
+            assert.ok(result.entry.evaluation.reference_sessions_available < 20);
+            assert.match(result.entry.evaluation.reason, /Research comparison uses/);
+        }
     }
 });
 
@@ -312,6 +317,41 @@ test('a green pair compares with Smart daemon history and can apply its supporte
     } finally {
         database.close();
     }
+    await assert.rejects(applySmartPairProposal(root, result.id), error => error.statusCode === 409);
+});
+
+test('a partial-history research match cannot propose or apply a live setting change', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openstock-smart-candidates-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const smartData = path.join(root, 'data', 'smart');
+    await fs.mkdir(smartData, { recursive: true });
+    await fs.writeFile(path.join(smartData, 'state.json'), JSON.stringify({
+        last_processed_bar: '2026-12-03T17:15:00Z',
+        position: { symbol: 'ANT', last_buy_price: 10.5, last_buy_date: '2026-12-01' },
+        decisions: [],
+    }));
+    const candidateEvaluator = async (_root, input) => input.kind === 'entry'
+        ? {
+            status: 'matched', evaluated_bar_at: '2026-12-03T19:50:00Z', evaluated_price: 10.4,
+            reference_basis: 'available_history_high', reference_sessions_used: 8,
+            reference_sessions_available: 8, live_eligible: false,
+            reason: 'Research comparison only.',
+            parameters: { reference_sessions: 20, entry_drawdown_min_pct: 6.72, entry_drawdown_max_pct: 26.61, session_range_location_max_pct: 50 },
+        }
+        : { status: 'matched', sell_signal: 'sideways_trim', evaluated_price: 10.8 };
+    const result = await checkSmartPair(root, {
+        entry: { symbol: 'ANT', chart_range: '1D', timestamp: '2026-12-03T19:50:00Z', price: 10.4 },
+        exit: { symbol: 'ANT', chart_range: '1D', timestamp: '2026-12-03T23:05:00Z', price: 10.8 },
+    }, { candidateEvaluator });
+
+    assert.equal(result.entry.evaluation.status, 'matched');
+    assert.equal(result.exit.evaluation.status, 'matched');
+    assert.equal(result.proposal.title, 'Research comparison only');
+    assert.match(result.proposal.summary, /ANT BUY uses 8 of 20 available sessions/);
+    assert.equal(result.execution_analysis.growth_adjustment, null);
+    assert.equal(result.execution_analysis.proposal, null);
+    assert.match(result.execution_analysis.explanation, /8 available sessions/);
+    assert.match(result.execution_analysis.explanation, /cannot support a live setting change/);
     await assert.rejects(applySmartPairProposal(root, result.id), error => error.statusCode === 409);
 });
 

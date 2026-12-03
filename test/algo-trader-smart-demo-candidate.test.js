@@ -26,7 +26,7 @@ test('demo BUY checks Yahoo Finance bars with the active Smart H20 and range rul
     assert.equal(result.reference_high, 100);
     assert.equal(result.session_range.low, 88);
     assert.equal(result.session_range.high, 96);
-    assert.equal(result.parameters.strategy_version, 'smart-pullback-research-v1');
+    assert.equal(result.parameters.strategy_version, 'smart-pullback-research-v2');
 });
 
 test('demo SELL checks the Smart trim and full-exit targets with execution allowance', async () => {
@@ -40,12 +40,17 @@ test('demo SELL checks the Smart trim and full-exit targets with execution allow
     assert.equal(result.sell_targets.full_exit, 105);
 });
 
-test('demo checks report limited Yahoo Finance history instead of an evaluator failure', async () => {
+test('demo checks use limited Yahoo Finance history for research while keeping live H20 eligibility false', async () => {
     const result = await evaluateDemoCandidate('/tmp/openstock-demo-eval-missing', {
         symbol: 'ANT', side: 'buy', chart_range: '1D',
         timestamp: '2026-11-10T14:30:00Z', price: 90,
     }, { daily_bars: dailyBars().slice(0, 8), intraday_bars: intradayBars() }, new Date('2026-11-11T00:00:00Z'));
 
-    assert.equal(result.status, 'unverified');
-    assert.match(result.reason, /Only 8 completed sessions are available/);
+    assert.equal(result.status, 'matched');
+    assert.equal(result.reference_sessions_available, 8);
+    assert.equal(result.reference_sessions_used, 8);
+    assert.equal(result.reference_basis, 'available_history_high');
+    assert.equal(result.live_eligible, false);
+    assert.match(result.reason, /Research comparison only/);
+    assert.match(result.reason, /still requires 20 sessions for H20/);
 });

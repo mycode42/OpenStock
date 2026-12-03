@@ -64,6 +64,20 @@ function buildPlanProposal(entry, exit = null) {
     let changes = [];
     let kind = 'hold';
 
+    if (buy.reference_basis === 'available_history_high' && buy.live_eligible === false) {
+        const used = Number(buy.reference_sessions_used) || 0;
+        const required = Number(buy.parameters?.reference_sessions) || 20;
+        const symbol = String(entry?.symbol || 'stock').toUpperCase();
+        return {
+            kind,
+            title: 'Research comparison only',
+            summary: `This ${symbol} BUY uses ${used} of ${required} available sessions. The pair can help compare its early pattern, but it cannot verify a full H20 or justify a live strategy change.`,
+            changes,
+            live_change: false,
+            generated_at: new Date().toISOString(),
+        };
+    }
+
     if (!exit) {
         if (buy.status === 'not_matched') {
             changes = thresholdChanges(buy);
