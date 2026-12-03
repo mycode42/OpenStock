@@ -26,13 +26,14 @@ function isMarketClosedWeekend(date) {
     return weekday === 'Sat' || weekday === 'Sun';
 }
 
-function interactiveChartSvg({ className, width, height, grid, lineClass = '', linePoints, lineSegments = null, smooth = false, hoverPoints, ariaLabel }) {
+function interactiveChartSvg({ className, width, height, grid, lineClass = '', linePoints, lineSegments = null, smooth = false, hoverPoints, ariaLabel, selectable = false, overlays = '' }) {
     const encodedPoints = escapeHtml(JSON.stringify(hoverPoints));
+    const accessibleLabel = `${ariaLabel}${selectable ? '. Focus and press Enter, or click a point, to select it for Smart research' : ''}`;
     const segments = Array.isArray(lineSegments) ? lineSegments : [linePoints];
     const lines = segments.filter(Boolean).map(points => smooth
         ? `<path class="${lineClass}" d="${smoothCoordinatePath(points)}"/>`
         : `<polyline class="${lineClass}" points="${points}"/>`).join('');
-    return `<svg class="${className} interactive-line-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" tabindex="0" role="img" aria-label="${escapeHtml(ariaLabel)}" data-chart-label="${escapeHtml(ariaLabel)}" data-chart-points="${encodedPoints}">${grid}${lines}<g class="chart-hover" hidden><line class="chart-hover-guide" y1="0" y2="${height}"/><circle class="chart-hover-dot" r="4"/><text class="chart-hover-text"><tspan class="chart-hover-primary"/><tspan class="chart-hover-secondary"/><tspan class="chart-hover-tertiary"/></text></g><rect class="chart-hit-area" x="0" y="0" width="${width}" height="${height}"/></svg>`;
+    return `<svg class="${className} interactive-line-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" tabindex="0" role="img" aria-label="${escapeHtml(accessibleLabel)}" data-chart-label="${escapeHtml(accessibleLabel)}" data-chart-selectable="${selectable ? 'true' : 'false'}" data-chart-points="${encodedPoints}">${grid}${lines}${overlays}<g class="chart-hover" hidden><line class="chart-hover-guide" y1="0" y2="${height}"/><circle class="chart-hover-dot" r="4"/><text class="chart-hover-text"><tspan class="chart-hover-primary"/><tspan class="chart-hover-secondary"/><tspan class="chart-hover-tertiary"/></text></g><rect class="chart-hit-area" x="0" y="0" width="${width}" height="${height}"/></svg>`;
 }
 
 function attachInteractiveLineCharts(root) {
@@ -130,10 +131,17 @@ function attachInteractiveLineCharts(root) {
             for (let index = 1; index < points.length; index += 1) if (Math.abs(points[index].x - x) < Math.abs(points[best].x - x)) best = index;
             return best;
         };
+        const selectPoint = index => {
+            if (chart.dataset.chartSelectable !== 'true') return;
+            const point = points[Math.max(0, Math.min(points.length - 1, index))];
+            if (!point?.selection) return;
+            chart.dispatchEvent(new CustomEvent('chartpointselect', { bubbles: true, detail: point.selection }));
+        };
 
         hitArea.addEventListener('pointermove', event => show(nearest(event.clientX)));
         hitArea.addEventListener('pointerleave', hide);
         hitArea.addEventListener('pointerdown', event => { pinned = true; chart.focus(); show(nearest(event.clientX)); });
+        hitArea.addEventListener('click', event => selectPoint(nearest(event.clientX)));
         chart.addEventListener('focus', () => show(activeIndex));
         chart.addEventListener('blur', () => { pinned = false; hide(); });
         chart.addEventListener('keydown', event => {
@@ -141,6 +149,7 @@ function attachInteractiveLineCharts(root) {
             else if (event.key === 'ArrowRight') activeIndex += 1;
             else if (event.key === 'Home') activeIndex = 0;
             else if (event.key === 'End') activeIndex = points.length - 1;
+            else if (event.key === 'Enter' || event.key === ' ') { selectPoint(activeIndex); event.preventDefault(); return; }
             else if (event.key === 'Escape') { pinned = false; hide(); return; }
             else return;
             event.preventDefault(); pinned = true; show(activeIndex);

@@ -187,7 +187,7 @@ export function stockChartPoints(history, range = '1M') {
     return points.filter(point => Date.parse(point.recorded_at) >= start);
 }
 
-export function renderStockChart(symbol, history, range, charts) {
+export function renderStockChart(symbol, history, range, charts, researchCandidates = []) {
     const points = stockChartPoints(history, range);
     const safeSymbol = String(symbol || '').toUpperCase();
     const empty = `<div class="algo-chart-empty algo-stock-chart-empty">${escapeHtml(safeSymbol)} price history is unavailable.</div>`;
@@ -233,7 +233,17 @@ export function renderStockChart(symbol, history, range, charts) {
         secondary: '',
         price: money(point.value),
         change: firstPrice > 0 ? (point.value / firstPrice - 1) * 100 : null,
+        selection: { symbol: safeSymbol, timestamp: points[index].recorded_at, price: point.value },
     }));
+    const markers = researchCandidates.filter(candidate => String(candidate.symbol || '').toUpperCase() === safeSymbol
+        && candidate.chart_range === range).flatMap(candidate => {
+        const pointIndex = points.findIndex(point => Date.parse(point.recorded_at) === Date.parse(candidate.timestamp || ''));
+        if (pointIndex < 0) return [];
+        const point = coords[pointIndex];
+        const side = String(candidate.side || '').toLowerCase() === 'sell' ? 'sell' : 'buy';
+        const title = `${side.toUpperCase()} research candidate · ${dateTime(candidate.timestamp)}`;
+        return [`<circle class="smart-candidate-chart-marker ${side}" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="5"><title>${escapeHtml(title)}</title></circle>`];
+    }).join('');
     return charts.interactiveChartSvg({
         className: `algo-performance-chart algo-stock-chart algo-stock-chart-${safeSymbol.toLowerCase()}`,
         width,
@@ -243,6 +253,8 @@ export function renderStockChart(symbol, history, range, charts) {
         linePoints,
         hoverPoints,
         ariaLabel: `${safeSymbol} stock price history for ${range}`,
+        selectable: true,
+        overlays: markers,
     });
 }
 

@@ -11,6 +11,7 @@ const { LabError, ResearchLab } = require('../algo-trader/research-lab');
 const { buildDataStatus } = require('../algo-trader/data-status');
 const research = require('../algo-trader/research-control');
 const { buildMomentumPayload } = require('../algo-trader/momentum-paper');
+const { listSmartCandidates, createSmartCandidate, deleteSmartCandidate } = require('../algo-trader/smart-candidates');
 
 function mergeOptionsIntoEquity(equityPayload, optionsPayload) {
     const equityPerformance = safeObject(equityPayload.strategy_performance);
@@ -105,6 +106,38 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
         } catch (error) {
             console.error(`Algo Trader universe history unavailable: ${error.message}`);
             res.status(503).json({ error: 'Alpaca universe history is unavailable' });
+        }
+    });
+
+    app.get('/api/algo-trader/smart-research/candidates', async (_req, res) => {
+        try {
+            res.set('Cache-Control', 'no-store');
+            res.json({ candidates: await listSmartCandidates(root, { demoMode: app.locals?.demoMode === true }) });
+        } catch (error) {
+            console.error(`Smart research candidates unavailable: ${error.message}`);
+            res.status(503).json({ error: 'Smart research candidates are unavailable' });
+        }
+    });
+
+    app.post('/api/algo-trader/smart-research/candidates', async (req, res) => {
+        try {
+            const candidate = await createSmartCandidate(root, safeObject(req.body), { demoMode: app.locals?.demoMode === true });
+            res.status(201).json({ candidate });
+        } catch (error) {
+            const status = Number.isInteger(error.statusCode) ? error.statusCode : 503;
+            if (status !== 400) console.error(`Smart research candidate could not be saved: ${error.message}`);
+            res.status(status).json({ error: status === 400 ? error.message : 'Smart research candidate could not be saved' });
+        }
+    });
+
+    app.delete('/api/algo-trader/smart-research/candidates/:id', async (req, res) => {
+        try {
+            const deleted = await deleteSmartCandidate(root, String(req.params?.id || ''), { demoMode: app.locals?.demoMode === true });
+            if (!deleted.length) return res.status(404).json({ error: 'Smart research candidate was not found' });
+            res.json({ deleted: true, deleted_ids: deleted });
+        } catch (error) {
+            console.error(`Smart research candidate could not be deleted: ${error.message}`);
+            res.status(503).json({ error: 'Smart research candidate could not be deleted' });
         }
     });
 

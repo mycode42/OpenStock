@@ -160,6 +160,51 @@ async function fetchAlpacaUniverseHistory(root, symbol, range) {
     finally { universeHistoryRequests.delete(cacheKey); }
 }
 
+async function fetchSmartResearchCandidateBars(root, symbol, timestamp) {
+    const credentials = await readAlgoAlpacaCredentials(root);
+    if (!credentials.key || !credentials.secret) throw new Error('Alpaca credentials are unavailable');
+    const selectedAt = new Date(timestamp);
+    if (Number.isNaN(selectedAt.getTime())) throw new Error('Candidate timestamp is invalid');
+    const localDate = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(selectedAt).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+    const intradayStart = new Date(Date.UTC(Number(localDate.year), Number(localDate.month) - 1, Number(localDate.day)));
+    const rangeEnd = new Date(selectedAt.getTime() + 7 * 24 * 60 * 60_000);
+    const dailyStart = new Date(selectedAt.getTime() - 90 * 24 * 60 * 60_000);
+    const requestBars = async (timeframe, start, end, limit) => {
+        const url = new URL(`https://data.alpaca.markets/v2/stocks/${encodeURIComponent(symbol)}/bars`);
+        url.searchParams.set('timeframe', timeframe);
+        url.searchParams.set('start', start.toISOString());
+        url.searchParams.set('end', end.toISOString());
+        url.searchParams.set('limit', String(limit));
+        url.searchParams.set('sort', 'asc');
+        url.searchParams.set('feed', 'sip');
+        url.searchParams.set('adjustment', 'split');
+        const response = await fetch(url, {
+            headers: {
+                Accept: 'application/json',
+                'APCA-API-KEY-ID': credentials.key,
+                'APCA-API-SECRET-KEY': credentials.secret,
+            },
+            signal: AbortSignal.timeout(20_000),
+        });
+        if (!response.ok) throw new Error(`Alpaca returned HTTP ${response.status}`);
+        const payload = await response.json();
+        if (!payload || !Array.isArray(payload.bars)) throw new Error('Alpaca returned an invalid bars response');
+        return payload.bars.map(bar => ({
+            t: isoTimestamp(bar?.t),
+            h: finite(bar?.h),
+            l: finite(bar?.l),
+            c: finite(bar?.c),
+        })).filter(bar => bar.t);
+    };
+    const [daily_bars, intraday_bars] = await Promise.all([
+        requestBars('1Day', dailyStart, rangeEnd, 500),
+        requestBars('5Min', intradayStart, rangeEnd, 10_000),
+    ]);
+    return { daily_bars, intraday_bars };
+}
+
 async function buildUniversePayload(root) {
     const state = await readCoordinatorState(root);
     const portfolio = safeObject(state.strategy_portfolio);
@@ -202,5 +247,6 @@ module.exports = {
     normalizeAlpacaQuote,
     fetchAlpacaUniverseQuotes,
     fetchAlpacaUniverseHistory,
+    fetchSmartResearchCandidateBars,
     buildUniversePayload,
 };

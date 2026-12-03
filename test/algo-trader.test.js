@@ -42,16 +42,43 @@ const optionsDefaults = {
   long_volatility: { max_iv_to_realized_ratio: null },
 };
 
-function routeHandlers(root) {
+function routeHandlers(root, locals = {}) {
   const handlers = {};
   const app = {
+    locals,
     get: (route, handler) => { handlers[`GET ${route}`] = handler; },
     put: (route, handler) => { handlers[`PUT ${route}`] = handler; },
     post: (route, handler) => { handlers[`POST ${route}`] = handler; },
+    delete: (route, handler) => { handlers[`DELETE ${route}`] = handler; },
   };
   registerAlgoTraderRoutes({ app, root });
   return handlers;
 }
+
+test('Smart chart candidate API persists research-only annotations without placing orders', async t => {
+  const root = await fixture(t);
+  const handlers = routeHandlers(root, { demoMode: true });
+  const created = response();
+  await handlers['POST /api/algo-trader/smart-research/candidates']({ body: {
+    symbol: 'SPCX', kind: 'entry', chart_range: '1D', timestamp: '2026-11-10T14:30:00Z', price: 100,
+  } }, created);
+  assert.equal(created.statusCode, 201);
+  assert.equal(created.body.candidate.research_only, true);
+  assert.equal(created.body.candidate.evaluation.status, 'unverified');
+
+  const listed = response();
+  await handlers['GET /api/algo-trader/smart-research/candidates']({}, listed);
+  assert.equal(listed.body.candidates.length, 1);
+  assert.equal(listed.body.candidates[0].id, created.body.candidate.id);
+
+  const deleted = response();
+  await handlers['DELETE /api/algo-trader/smart-research/candidates/:id']({ params: { id: created.body.candidate.id } }, deleted);
+  assert.equal(deleted.body.deleted, true);
+  assert.deepEqual(deleted.body.deleted_ids, [created.body.candidate.id]);
+  const empty = response();
+  await handlers['GET /api/algo-trader/smart-research/candidates']({}, empty);
+  assert.deepEqual(empty.body.candidates, []);
+});
 
 function response() {
   return {

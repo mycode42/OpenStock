@@ -1,5 +1,5 @@
 import { apiRequest } from './api.js';
-import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1&page-skeleton=2&smart-positions=3&smart-stock-charts=2';
+import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1&page-skeleton=2&smart-positions=3&smart-stock-charts=3&smart-candidates=3&candidate-markers=1';
 import { renderResearchPage } from './algo-trader/research-view.js?v=3.5.3&research-control=3&loading-mark=1&combined-equity-options=1';
 import { renderSmartResearchPage } from './algo-trader/smart-research-view.js?candidate=4&smart-cash=1';
 import { mountResearchLab } from './algo-trader/research-lab.js?v=3.5.3&equity-runs=30';
@@ -26,6 +26,9 @@ export function createAlgoTrader({ request, charts }) {
     const smartStockChartCache = new Map();
     const smartStockChartLoadingRanges = new Set();
     let smartStockChartRange = '1M';
+    const smartCandidates = { items: [], loading: false, loaded: false, saving: false, error: '' };
+    let smartCandidateSelection = null;
+    let smartCandidateDraft = null;
     const hashQuery = new URLSearchParams(window.location.hash.split('?')[1] || '');
     const urlAccount = accountKey(new URLSearchParams(window.location.search).get('account') || hashQuery.get('account'));
     let accountMode = ['equity', 'smart', 'momentum'].includes(urlAccount) ? urlAccount : 'equity';
@@ -97,6 +100,14 @@ export function createAlgoTrader({ request, charts }) {
             stockCharts: smartStockCharts,
             stockChartsLoading: smartStockChartLoadingRanges.has(smartStockChartRange),
             stockChartRange: smartStockChartRange,
+            smartCandidates: {
+                candidates: smartCandidates.items,
+                loading: smartCandidates.loading,
+                saving: smartCandidates.saving,
+                error: smartCandidates.error,
+                selection: smartCandidateSelection,
+                draft: smartCandidateDraft,
+            },
         });
         activityPage = page.activityPage;
         host.innerHTML = page.html;
@@ -194,6 +205,7 @@ export function createAlgoTrader({ request, charts }) {
         errors[mode] = '';
         if (mode === accountMode) { forceAccountSkeleton = false; render(); }
         if (mode === 'smart' && mode === accountMode) void loadSmartStockCharts();
+        if (mode === 'smart' && !smartCandidates.loaded) void loadSmartCandidates();
         // The research page reads only the research archive and the demo flag, so repaint only when those change.
         const researchChanged = !previous || previous.demo_mode !== data.demo_mode
             || JSON.stringify(previous.research) !== JSON.stringify(data.research) || previousError !== '';
@@ -262,6 +274,66 @@ export function createAlgoTrader({ request, charts }) {
             Object.assign(smartStockCharts, charts);
             if (accountMode === 'smart') render();
         }
+    }
+
+    async function loadSmartCandidates({ force = false } = {}) {
+        if (smartCandidates.loading || (smartCandidates.loaded && !force)) return;
+        smartCandidates.loading = true;
+        smartCandidates.error = '';
+        if (accountMode === 'smart') render();
+        const payload = await request('/algo-trader/smart-research/candidates', { signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) }, message => {
+            smartCandidates.error = message;
+        });
+        smartCandidates.loading = false;
+        if (Array.isArray(payload?.candidates)) {
+            smartCandidates.items = payload.candidates;
+            smartCandidates.loaded = true;
+            smartCandidates.error = '';
+        } else if (!smartCandidates.error) {
+            smartCandidates.error = 'Saved Smart research candidates could not be loaded.';
+        }
+        if (accountMode === 'smart') render();
+    }
+
+    async function saveSmartCandidate() {
+        if (!smartCandidateSelection || !smartCandidateDraft?.kind || smartCandidates.saving) return;
+        smartCandidates.saving = true;
+        smartCandidates.error = '';
+        render();
+        let requestError = '';
+        const result = await request('/algo-trader/smart-research/candidates', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...smartCandidateSelection, ...smartCandidateDraft }),
+            signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS),
+        }, message => { requestError = message; });
+        smartCandidates.saving = false;
+        if (result?.candidate) {
+            smartCandidates.items = [result.candidate, ...smartCandidates.items].slice(0, 500);
+            smartCandidates.loaded = true;
+            smartCandidateSelection = null;
+            smartCandidateDraft = null;
+            smartCandidates.error = '';
+        } else {
+            smartCandidates.error = requestError || 'The research candidate could not be saved.';
+        }
+        if (accountMode === 'smart') render();
+        if (result?.candidate) void loadSmartCandidates({ force: true });
+    }
+
+    async function removeSmartCandidate(id) {
+        let requestError = '';
+        const result = await request(`/algo-trader/smart-research/candidates/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+        }, message => { requestError = message; });
+        if (result?.deleted) {
+            const deletedIds = new Set(result.deleted_ids || [id]);
+            smartCandidates.items = smartCandidates.items.filter(candidate => !deletedIds.has(candidate.id));
+            smartCandidates.error = '';
+        } else {
+            smartCandidates.error = requestError || 'The research candidate could not be deleted.';
+        }
+        if (accountMode === 'smart') render();
     }
 
     async function loadMomentum() {
@@ -400,7 +472,27 @@ export function createAlgoTrader({ request, charts }) {
         } else if (button.dataset.action === 'retry') {
             errors[accountMode] = '';
             load();
+        } else if (button.dataset.smartCandidateKind) {
+            if (!smartCandidateSelection || !['entry', 'exit'].includes(button.dataset.smartCandidateKind)) return;
+            smartCandidateDraft = { kind: button.dataset.smartCandidateKind };
+            smartCandidates.error = '';
+            render();
+        } else if (button.dataset.smartCandidateSave !== undefined) {
+            void saveSmartCandidate();
+        } else if (button.dataset.smartCandidateCancel !== undefined) {
+            smartCandidateDraft = null;
+            smartCandidates.error = '';
+            render();
+        } else if (button.dataset.smartCandidateDelete) {
+            void removeSmartCandidate(button.dataset.smartCandidateDelete);
         }
+    });
+    host?.addEventListener('chartpointselect', event => {
+        if (accountMode !== 'smart' || !event.detail || smartCandidates.saving) return;
+        smartCandidateSelection = { ...event.detail, chart_range: smartStockChartRange };
+        smartCandidateDraft = null;
+        smartCandidates.error = '';
+        render();
     });
     researchHost?.addEventListener('click', event => {
         const button = event.target.closest('[data-lab-account-mode]');

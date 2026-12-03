@@ -1,7 +1,7 @@
 import { escapeHtml } from '../escape.js';
 import { shimmerLine } from '../skeletons.js?shimmer=1';
 import { money, signedMoney, signedPercent, dateTime, timeOnly, classForReturn, statusClass, activityIcon } from './format.js';
-import { RANGES, localTimeZone, renderChart, renderStockChart, sparklinePath, stockChartPoints } from './equity-chart.js?life-pl=1&sparkline-1d=1&smart-stocks=2';
+import { RANGES, localTimeZone, renderChart, renderStockChart, sparklinePath, stockChartPoints } from './equity-chart.js?life-pl=1&sparkline-1d=1&smart-stocks=3&smart-research=2&candidate-markers=1';
 import { renderStrategyPerformance } from './strategies.js';
 
 const ACTIVITY_PAGE_SIZE = 10;
@@ -105,7 +105,66 @@ function renderSmartPositions(snapshot, latestSnapshot) {
     </section>`;
 }
 
-function renderSmartStockCharts(stockCharts, stockChartsLoading, charts, demoMode, range) {
+function candidateKind(candidate) {
+    if (candidate?.kind === 'entry' || candidate?.kind === 'exit') return candidate.kind;
+    return String(candidate?.side || '').toLowerCase() === 'buy' ? 'entry' : 'exit';
+}
+
+function candidateStatusLabel(status, kind) {
+    if (status === 'matched') return kind === 'exit' ? 'PLAN MATCH' : 'ENTRY MATCH';
+    if (status === 'not_matched') return 'NO MATCH';
+    return 'UNVERIFIED';
+}
+
+function renderSmartResearchCandidates({ candidates = [], selection = null, draft = null, saving = false, error = '', loading = false } = {}) {
+    const openEntry = candidates.filter(candidate => candidateKind(candidate) === 'entry' && candidate.closed !== true)
+        .sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp))[0] || null;
+    const exitEntry = openEntry && selection && openEntry.symbol === selection.symbol
+        && Date.parse(selection.timestamp) > Date.parse(openEntry.timestamp) ? openEntry : null;
+    const cycleNote = openEntry
+        ? exitEntry
+            ? `Exit will pair with the open ${openEntry.symbol} entry at ${money(openEntry.reference_price || openEntry.price)}.`
+            : selection && Date.parse(selection.timestamp) <= Date.parse(openEntry.timestamp)
+                ? `This point is before the open ${openEntry.symbol} entry. Choose a later point for its exit.`
+                : `The current plan cycle is an open ${openEntry.symbol} entry. Mark its later exit before starting another entry.`
+        : 'No research entry is open. Mark an entry first; the next exit will be checked against it.';
+    const controls = selection ? `<div class="smart-candidate-selection" role="region" aria-label="Selected chart point">
+        <div><strong>${escapeHtml(selection.symbol)} · ${escapeHtml(dateTime(selection.timestamp))}</strong><span>Chart mark ${escapeHtml(money(selection.price))} · ${escapeHtml(selection.chart_range)}</span></div>
+        <div class="smart-candidate-side-controls" role="group" aria-label="Smart plan point type">
+            <button type="button" class="btn btn-secondary ${draft?.kind === 'entry' ? 'active' : ''}" data-smart-candidate-kind="entry" aria-pressed="${draft?.kind === 'entry'}" ${saving || openEntry ? 'disabled' : ''}>Mark entry · BUY</button>
+            <button type="button" class="btn btn-secondary ${draft?.kind === 'exit' ? 'active' : ''}" data-smart-candidate-kind="exit" aria-pressed="${draft?.kind === 'exit'}" ${saving || !exitEntry ? 'disabled' : ''}>Mark exit · SELL</button>
+        </div>
+        <p class="smart-candidate-plan-note">${escapeHtml(cycleNote)}</p>
+        ${draft?.kind ? `<div class="smart-candidate-save-row"><button type="button" class="btn btn-primary" data-smart-candidate-save ${saving ? 'disabled' : ''}>${saving ? 'Checking plan…' : `Save ${draft.kind} · ${draft.kind === 'entry' ? 'BUY' : 'SELL'}`}</button><button type="button" class="btn btn-secondary" data-smart-candidate-cancel ${saving ? 'disabled' : ''}>Cancel</button></div>` : ''}
+        ${error ? `<p class="smart-candidate-error" role="alert">${escapeHtml(error)}</p>` : ''}
+    </div>` : `<p class="smart-candidate-help">Select a chart point to mark a BUY entry or a SELL exit. ${escapeHtml(cycleNote)}</p>`;
+    const rows = loading ? '<p class="smart-candidate-empty">Loading saved candidates…</p>' : candidates.length ? candidates.slice(0, 30).map(candidate => {
+        const evaluation = candidate.evaluation || {};
+        const detail = evaluation.reason || 'Candidate saved for later review.';
+        const parameters = evaluation.parameters;
+        const kind = candidateKind(candidate);
+        const cycleStatus = kind === 'entry' ? (candidate.closed ? 'CYCLE CLOSED' : 'CYCLE OPEN') : '';
+        const price = candidate.price !== null && candidate.price !== undefined ? money(candidate.price) : '—';
+        return `<article class="smart-candidate-row">
+            <div class="smart-candidate-row-head"><strong>${escapeHtml(candidate.symbol)} · ${kind === 'entry' ? 'ENTRY · BUY' : 'EXIT · SELL'}</strong><span class="smart-candidate-status ${evaluation.status === 'matched' ? 'matched' : evaluation.status === 'not_matched' ? 'not-matched' : ''}">${candidateStatusLabel(evaluation.status, kind)}</span></div>
+            <div class="smart-candidate-row-meta">${escapeHtml(dateTime(candidate.timestamp))} · Chart ${escapeHtml(price)} · ${escapeHtml(candidate.chart_range)}</div>
+            <p>${escapeHtml(detail)}</p>
+            ${kind === 'exit' && candidate.paired_entry_id ? `<small>Paired entry ${escapeHtml(dateTime(candidate.paired_entry_at))} · reference ${escapeHtml(money(candidate.entry_reference_price))}${candidate.planned_return_pct !== undefined ? ` · plan target ${escapeHtml(money(candidate.plan_target_price))} (${candidate.planned_return_pct >= 0 ? '+' : ''}${escapeHtml(candidate.planned_return_pct.toFixed(2))}%)` : ''}</small>` : ''}
+            ${kind === 'entry' ? `<small>${cycleStatus} · ${candidate.paired_exit_ids?.length || 0} exit mark(s)</small>` : ''}
+            ${parameters ? `<small>Plan parameters: ${kind === 'entry' ? `H20 ${escapeHtml(parameters.reference_sessions)} · buy band ${escapeHtml(Number(parameters.entry_drawdown_min_pct).toFixed(2))}–${escapeHtml(Number(parameters.entry_drawdown_max_pct).toFixed(2))}% · lower ${escapeHtml(parameters.session_range_location_max_pct)}% of range` : `trim +${escapeHtml(parameters.sideways_trim_profit_pct)}% · full exit +${escapeHtml(parameters.full_exit_profit_pct)}%`}</small>` : ''}
+            ${evaluation.evaluated_bar_at ? `<small>Checked on completed 5-minute bar ${escapeHtml(dateTime(evaluation.evaluated_bar_at))}${evaluation.evaluated_price ? ` · ${escapeHtml(money(evaluation.evaluated_price))}` : ''}</small>` : ''}
+            <button type="button" class="smart-candidate-delete" data-smart-candidate-delete="${escapeHtml(candidate.id)}" aria-label="Delete ${escapeHtml(candidate.symbol)} ${escapeHtml(candidate.side)} research candidate">Delete</button>
+        </article>`;
+    }).join('') : '<p class="smart-candidate-empty">No research candidates yet.</p>';
+    return `<section class="algo-smart-candidate-panel" aria-label="Smart research candidates">
+        <div class="algo-smart-candidate-heading"><div><span class="algo-eyebrow">RESEARCH ONLY</span><h4>Entry and exit plan</h4><p>Mark an entry as BUY, then mark its exit as SELL. Exits pair with that entry and check Smart’s +1% trim and +5% full exit plan against completed five-minute bars. Candidates never place orders or change live parameters.</p></div><span>${loading ? 'Loading…' : `${candidates.length} saved`}</span></div>
+        ${controls}
+        ${error && !selection ? `<p class="smart-candidate-error" role="alert">${escapeHtml(error)}</p>` : ''}
+        <div class="smart-candidate-list">${rows}</div>
+    </section>`;
+}
+
+function renderSmartStockCharts(stockCharts, stockChartsLoading, charts, demoMode, range, candidateState = {}) {
     const cards = ['SPCX', 'ANT'].map(symbol => {
         const chart = stockCharts?.[symbol] || {};
         const points = stockChartPoints(chart, range);
@@ -116,7 +175,7 @@ function renderSmartStockCharts(stockCharts, stockChartsLoading, charts, demoMod
             ? '<div class="algo-loading-chart algo-stock-chart-loading" aria-hidden="true"><i></i><i></i><i></i></div>'
             : chart.error
                 ? `<div class="algo-chart-empty algo-stock-chart-empty" role="status">${escapeHtml(symbol)} price history could not be loaded. <button type="button" class="btn btn-secondary" data-action="retry-stock-history">Retry</button></div>`
-                : renderStockChart(symbol, chart, range, charts);
+                : renderStockChart(symbol, chart, range, charts, candidateState.candidates || []);
         const changeClass = classForReturn(change);
         return `<article class="algo-stock-chart-card" data-chart-readout>
             <div class="algo-stock-chart-heading"><div><h3>${symbol}</h3><span>${range} · USD</span></div><div class="algo-stock-chart-summary"><strong data-chart-value data-default-chart-value="${escapeHtml(money(latest))}">${escapeHtml(money(latest))}</strong><span data-chart-change data-default-chart-change="${escapeHtml(signedPercent(change))}" data-default-chart-change-class="${changeClass}" class="${changeClass}">${escapeHtml(signedPercent(change))}</span></div></div>
@@ -127,10 +186,11 @@ function renderSmartStockCharts(stockCharts, stockChartsLoading, charts, demoMod
         <div class="algo-smart-stock-title"><div><span class="algo-eyebrow">SMART STOCKS</span><h3>SPCX &amp; ANT</h3></div><span>${demoMode ? 'Simulated bars' : 'Alpaca bars'}</span></div>
         <div class="algo-range-controls algo-stock-range-controls" role="group" aria-label="Smart stock chart time range">${RANGES.map(value => `<button type="button" class="algo-range-btn ${range === value ? 'active' : ''}" data-stock-range="${value}" aria-pressed="${range === value}">${value}</button>`).join('')}</div>
         <div class="algo-smart-stock-grid">${cards}</div>
+        ${renderSmartResearchCandidates(candidateState)}
     </section>`;
 }
 
-export function renderAccountPage({ mode, snapshot, settings, range, activityPage, charts, historyLoading = false, historyError = '', stockCharts = {}, stockChartsLoading = false, stockChartRange = '1M' }) {
+export function renderAccountPage({ mode, snapshot, settings, range, activityPage, charts, historyLoading = false, historyError = '', stockCharts = {}, stockChartsLoading = false, stockChartRange = '1M', smartCandidates = {} }) {
     const isSmart = mode === 'smart';
     const account = snapshot.account || {};
     const demoMode = snapshot.demo_mode === true;
@@ -222,7 +282,7 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
                 <div class="algo-range-controls" role="group" aria-label="Chart time range">${RANGES.map(value => `<button type="button" class="algo-range-btn ${range === value ? 'active' : ''}" data-range="${value}" aria-pressed="${range === value}">${value}</button>`).join('')}</div>
                 <div class="algo-chart-wrap">${historyContent}</div>
                 <div class="algo-chart-legend"><span><i></i> Account equity</span><span>Times: ${escapeHtml(localTimeZone())}</span></div>
-                ${isSmart ? renderSmartStockCharts(stockCharts, stockChartsLoading, charts, demoMode, stockChartRange) : ''}
+                ${isSmart ? renderSmartStockCharts(stockCharts, stockChartsLoading, charts, demoMode, stockChartRange, smartCandidates) : ''}
             </article>
 
             <article class="card algo-panel algo-strategy-panel">
