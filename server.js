@@ -21,7 +21,7 @@ const {
 } = require('./server/serializers');
 const { alertLevelInput, booleanField, toDatabaseDate, numberField, normaliseTrade } = require('./server/input');
 const { dashboardData, captureEquitySnapshot, brokerError } = require('./server/services');
-const { detectDemoSetup, hasAlpacaCredentials } = require('./server/demo-setup');
+const { detectDemoSetup } = require('./server/demo-setup');
 const { AlpacaClient } = require('./lib/brokers/alpaca');
 const { createAlpacaQuoteFeed } = require('./server/alpaca-quote-feed');
 const { createDemoBroker } = require('./server/demo-broker');
@@ -49,23 +49,39 @@ function createApp({
     app.locals.fetchImpl = fetchImpl;
     app.locals.alpacaClient = new AlpacaClient({ fetchImpl, timeoutMs: Number(process.env.ALPACA_TIMEOUT_MS || 10000) });
     const detectedDemoSetup = detectDemoSetup({ algoTraderRoot });
-    app.locals.demoMode =
-        demoMode === null ? (process.env.NODE_ENV === 'test' ? false : detectedDemoSetup.demo_mode) : Boolean(demoMode);
-    app.locals.demoStatus =
-        demoMode === null
-            ? {
-                  ...detectedDemoSetup,
-                  demo_mode: app.locals.demoMode,
-                  setup: app.locals.demoMode ? detectedDemoSetup.setup : [],
-              }
-            : {
-                  demo_mode: app.locals.demoMode,
-                  setup: demoMode
-                      ? detectedDemoSetup.setup.length
-                          ? detectedDemoSetup.setup
-                          : ['Demo mode was enabled manually']
-                      : [],
-              };
+    app.locals.demoMode = demoMode === null ? detectedDemoSetup.demo_mode : Boolean(demoMode);
+    app.locals.runtimeServices = {
+        web: 'starting',
+        monitor: app.locals.demoMode ? 'not_started' : 'waiting_for_credentials',
+        snapshots: app.locals.demoMode ? 'not_started' : 'waiting_for_credentials',
+        demoOrderSync: app.locals.demoMode ? 'active' : 'not_started',
+    };
+    // A configured endpoint is not proof that Alpaca accepted the keys, so the UI
+    // explicitly says when the broker connection has not been checked.
+    app.locals.getStartupStatus = () => {
+        const configured = app.locals.demoMode
+            ? false
+            : typeof app.locals.alpacaClient.isConfigured === 'function'
+                ? app.locals.alpacaClient.isConfigured()
+                : detectedDemoSetup.alpaca_configured;
+        const accountMode = configured ? detectedDemoSetup.account_mode : null;
+        return {
+            demo_mode: app.locals.demoMode,
+            setup_required: !app.locals.demoMode && !configured,
+            alpaca_configured: configured,
+            mode: app.locals.demoMode ? 'demo' : configured ? accountMode : 'setup_required',
+            account_mode: accountMode,
+            connection: configured ? 'not_checked' : 'not_configured',
+            setup: !app.locals.demoMode && !configured ? ['Add Alpaca API credentials to .env, then restart OpenStock'] : [],
+            services: [
+                { name: 'OpenStock dashboard and API', state: app.locals.runtimeServices.web },
+                { name: 'Alpaca price and alert monitor', state: app.locals.runtimeServices.monitor, interval_seconds: 30 },
+                { name: 'Equity account snapshots', state: app.locals.runtimeServices.snapshots, interval_minutes: SNAPSHOT_MINUTES },
+                { name: 'Demo order simulator', state: app.locals.runtimeServices.demoOrderSync, interval_seconds: 5 },
+            ],
+        };
+    };
+    app.locals.demoStatus = app.locals.getStartupStatus();
     app.locals.demoData = demoData;
     // Demo mode runs the real Alpaca code paths against a simulated paper account. It never opens a broker connection.
     if (app.locals.demoMode) {
@@ -76,6 +92,7 @@ function createApp({
         // The monitor normally moves orders on from cancel and fill. The demo has no monitor, so its orders are synced here.
         const timer = setInterval(() => syncOpenOrders({ db, client: app.locals.alpacaClient, now }).catch(() => {}), 5000);
         timer.unref();
+        app.locals.demoOrderSyncTimer = timer;
     }
     const serializeConfiguredStock = (stock) => serializeBrokerStock(stock, db);
     // Security headers on every response. No Content-Security-Policy yet: the pages use inline scripts and styles.
@@ -160,11 +177,13 @@ function createApp({
     require('./server/routes/alpaca')({ app });
 
     // Manual-account equity snapshots every five minutes, like the Algo and options accounts. Tests take no timers.
-    if (process.env.NODE_ENV !== 'test') {
+    if (process.env.NODE_ENV !== 'test' && !app.locals.demoMode && app.locals.alpacaClient.isConfigured()) {
         const snapshot = () => captureAlpacaEquitySnapshot({ db, client: app.locals.alpacaClient, now })
             .catch(error => console.warn(`Equity snapshot skipped: ${error.message}`));
         snapshot();
-        setInterval(snapshot, SNAPSHOT_MINUTES * 60_000).unref();
+        app.locals.snapshotTimer = setInterval(snapshot, SNAPSHOT_MINUTES * 60_000);
+        app.locals.snapshotTimer.unref();
+        app.locals.runtimeServices.snapshots = 'active';
     }
 
     require('./server/routes/dashboard')({
@@ -200,11 +219,14 @@ if (require.main === module) {
     const port = process.env.PORT || 3000;
     initDatabase({ dbPath });
     const app = createApp({ dbPath });
-    const server = app.listen(port, '127.0.0.1', () => console.log(`OpenStock server listening on 127.0.0.1:${port}`));
+    const server = app.listen(port, '127.0.0.1', () => {
+        app.locals.runtimeServices.web = 'active';
+        console.log(`OpenStock server listening on 127.0.0.1:${port}`);
+    });
     // The price monitor runs in this process every 30 seconds, so alerts start and stop with the dashboard.
     // Demo mode has no Alpaca account to monitor, so it runs no cycles.
     let monitorLoop = null;
-    if (!app.locals.demoMode) {
+    if (!app.locals.demoMode && app.locals.alpacaClient.isConfigured()) {
         const logger = createMonitorLogger(monitorPaths());
         monitorLoop = startMonitorLoop({
             logger,
@@ -214,6 +236,7 @@ if (require.main === module) {
                 logger,
             }),
         });
+        app.locals.runtimeServices.monitor = 'active';
     }
     const shutdown = () => {
         console.log('OpenStock shutting down...');

@@ -27,9 +27,10 @@ function configuredWatchlist(db) {
 async function alpacaDashboardData(app) {
     const db = app.locals.db;
     const watchlist = configuredWatchlist(db);
+    const configured = app.locals.demoMode || typeof app.locals.alpacaClient.isConfigured !== 'function' || app.locals.alpacaClient.isConfigured();
     const [quotePayload, positions] = await Promise.all([
-        app.locals.alpacaQuoteFeed.get(),
-        watchlist.length ? app.locals.alpacaClient.getPositions() : Promise.resolve([])
+        configured ? app.locals.alpacaQuoteFeed.get() : Promise.resolve({ observed_at: null, feed: null, prices: [] }),
+        configured && watchlist.length ? app.locals.alpacaClient.getPositions() : Promise.resolve([])
     ]);
     const byId = new Map((quotePayload.prices || []).map(quote => [Number(quote.stock_id), quote]));
     const positionsBySymbol = new Map((positions || []).map(position => [String(position.symbol).toUpperCase(), position]));

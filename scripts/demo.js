@@ -39,6 +39,7 @@ const env = {
     ALPACA_OPTIONS_ACCOUNT_ID: '',
     // Simulated orders are accepted only in this database, never in a real one.
     OPENSTOCK_DEMO_DATABASE: '1',
+    OPENSTOCK_DEMO_MODE: '1',
 };
 
 // Legacy EUR seed stocks are skipped: the demo watchlist is the only stock data it shows.

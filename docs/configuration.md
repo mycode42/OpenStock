@@ -6,20 +6,20 @@ OpenStock reads the root .env file by default. Copy [.env.example](../.env.examp
 
 | Variable | Runtime default | Purpose |
 |---|---|---|
-| **ALPACA_MANUAL_API_KEY** / **ALPACA_MANUAL_API_SECRET** | empty | Credentials for the Dashboard, quotes and manual account. If either is missing, the app runs its no-credentials demo mode. |
+| **ALPACA_MANUAL_API_KEY** / **ALPACA_MANUAL_API_SECRET** | empty | Credentials for Dashboard quotes and manual orders. For the recommended new setup, copy the Equity paper key and secret here to share that account. If either is missing, the app runs its no-credentials demo mode. |
 | **ALPACA_MANUAL_BASE_URL** | https://paper-api.alpaca.markets/v2 | Trading endpoint. Paper is the code default when unset. |
 | **ALPACA_DATA_FEED** | sip | Preferred Alpaca stock-data feed; IEX may be used when SIP access is denied. |
 | **ALPACA_ALLOW_LIVE** | unset | Must be 1 to authorize live order actions. |
 | **OPENSTOCK_ORDER_TOKEN** | empty | Additional authorization for live orders. Keep it private. |
 | **ORDER_NOTIONAL_USD** | 250 | Default amount requested for a manual BUY limit order. |
 
-**The checked-in .env.example currently sets ALPACA_MANUAL_BASE_URL to https://api.alpaca.markets, the live endpoint.** Change it to https://paper-api.alpaca.markets/v2 and use paper credentials unless you deliberately want to configure live trading. The live URL alone does not authorize orders: ALPACA_ALLOW_LIVE=1 and the order token are also required. The per-order cap is $100,000; the live daily cap is $300,000 per UTC day. Orders are limit-only.
+The checked-in .env.example currently sets ALPACA_MANUAL_BASE_URL to the live Alpaca endpoint. Change it to https://paper-api.alpaca.markets/v2 and use paper credentials unless you deliberately want live trading. OpenStock's three Algo Trader paper accounts are Equity (including Options), Smart, and Momentum. For the recommended shared setup, copy the Equity key and secret into the manual fields too, so the Dashboard and manual orders share Equity without requiring a fourth paper account. To keep Dashboard/manual activity truly separate, configure its own credentials and endpoint. Live orders also require ALPACA_ALLOW_LIVE=1 and the order token, are limit-only, and have a $100,000 per-order and $300,000 per-UTC-day cap.
 
-The manual account is resolved from its API credentials; an account ID is not required.
+The Dashboard uses the credentials in ALPACA_MANUAL_API_KEY and ALPACA_MANUAL_API_SECRET. For the recommended shared setup, set them to the same pair as ALPACA_EQUITY_API_KEY and ALPACA_EQUITY_API_SECRET. An account ID is not required.
 
 ## Optional Algo Trader accounts
 
-Keep all Algo Trader endpoints on Alpaca paper. These credentials are separate from the manual Dashboard account:
+Keep all Algo Trader endpoints on Alpaca paper. The default setup copies the Equity credentials into the manual Dashboard fields; use distinct manual credentials only when a separate Dashboard account is intended:
 
 | Variables | Use |
 |---|---|

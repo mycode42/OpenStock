@@ -14,7 +14,7 @@ app.get('/api/dashboard', async (req, res) => {
 });
 
 app.get('/api/demo-status', (req, res) => {
-    res.json(req.app.locals.demoStatus || { demo_mode: false, setup: [] });
+    res.json(req.app.locals.getStartupStatus?.() || req.app.locals.demoStatus || { demo_mode: false, setup: [] });
 });
 
 // Display-only fast prices: no stock, history, alert, or equity writes occur here.

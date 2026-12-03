@@ -18,7 +18,7 @@ npm ci
 cp .env.example .env
 ```
 
-Review .env before adding credentials. In particular, the checked-in example sets ALPACA_MANUAL_BASE_URL to https://api.alpaca.markets (live). For paper trading, change it to https://paper-api.alpaca.markets/v2 and use paper keys. If you deliberately use live trading, set ALPACA_ALLOW_LIVE=1 and a private OPENSTOCK_ORDER_TOKEN; live orders also face the $100,000 per-order and $300,000 per-UTC-day caps.
+Review .env before adding credentials: the example sets ALPACA_MANUAL_BASE_URL to the live endpoint. For paper trading, change it to https://paper-api.alpaca.markets/v2 and use paper keys. For the recommended shared setup, put the Equity paper credentials in ALPACA_EQUITY_API_KEY and ALPACA_EQUITY_API_SECRET, then copy that same key/secret pair into ALPACA_MANUAL_API_KEY and ALPACA_MANUAL_API_SECRET so the Dashboard shares Equity. To separate Dashboard activity, configure distinct manual credentials and endpoint. Live order authorization still requires ALPACA_ALLOW_LIVE=1 plus a private OPENSTOCK_ORDER_TOKEN; live orders also face the $100,000 per-order and $300,000 per-UTC-day caps.
 
 The app reads .env from the checkout root. Keep it private and out of source control. DATABASE_PATH defaults to database/openstock.db and PORT to 3000. The server binds to 127.0.0.1 only and does not provide application login.
 
