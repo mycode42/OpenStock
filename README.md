@@ -39,14 +39,10 @@ cp .env.example .env
 ```
 
 Edit `.env` before starting anything. For the paper-first defaults and account mapping, follow the [Getting started tutorial](docs/getting-started.md). Keep all Algo Trader credentials and endpoints on paper. OpenStock has three paper strategy accounts—Equity (also used by the Options sleeve), Smart, and Momentum—and the new Dashboard/manual account defaults to sharing Equity. A separate Dashboard connection can use an available paper account, or a deliberately configured live account with the safeguards below.
+**start the separate Python Algo Trader workers and timers.** On a Linux production host, install their dependencies and render their user-level systemd units, then enable the daemons and paper strategy timers after verifying the `.env` account keys and paper URLs.
 
-Start the production web app with:
+`setup.sh` installs Python dependencies and creates systemd unit files Optional `equity-research`, `llm-driven`, and `llm-digest` timers use an LLM provider (and some send Telegram reports), so enable them only when intentionally configured. `theta-pipeline.timer` requires an active ThetaData subscription and is not enabled by default. Check the running components with `systemctl --user --no-pager status equity.service and `systemctl --user list-timers --all`. For services that must survive logout, configure systemd user lingering.
 
-```sh
-npm start
-```
-
-**`npm start` does not start the separate Python Algo Trader workers or timers.** On a Linux production host, install their dependencies and render their user-level systemd units, then enable the daemons and paper strategy timers after verifying the `.env` account keys and paper URLs:
 
 ```sh
 cd algo-trader
@@ -57,7 +53,12 @@ systemctl --user enable --now smart.timer momentum-paper.timer
 systemctl --user enable --now health.timer options-history-capture.timer rotate-logs.timer
 ```
 
-`setup.sh` installs Python dependencies and creates systemd unit files; it does not create `.env` or start services. Optional `equity-research`, `llm-driven`, and `llm-digest` timers use an LLM provider (and some send Telegram reports), so enable them only when intentionally configured. `theta-pipeline.timer` requires an active ThetaData subscription and is not enabled by default. Check the running components with `systemctl --user --no-pager status equity.service options.service` and `systemctl --user list-timers --all`. For services that must survive logout, configure systemd user lingering.
+
+Start the production web app with:
+
+```sh
+npm start
+```
 
 On macOS, `npm start` and manually invoked Poetry commands can run, but the bundled service installer creates Linux systemd units only—there are no macOS LaunchAgents or automatic Algo Trader timers in this repository. Use a Linux host for the shipped unattended setup, or run the Python jobs manually on macOS.
 
