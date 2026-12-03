@@ -11,7 +11,7 @@ const { LabError, ResearchLab } = require('../algo-trader/research-lab');
 const { buildDataStatus } = require('../algo-trader/data-status');
 const research = require('../algo-trader/research-control');
 const { buildMomentumPayload } = require('../algo-trader/momentum-paper');
-const { listSmartCandidates, createSmartCandidate, deleteSmartCandidate } = require('../algo-trader/smart-candidates');
+const { listSmartCandidates, createSmartCandidate, checkSmartPair, deleteSmartCandidate } = require('../algo-trader/smart-candidates');
 
 function mergeOptionsIntoEquity(equityPayload, optionsPayload) {
     const equityPerformance = safeObject(equityPayload.strategy_performance);
@@ -116,6 +116,18 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
         } catch (error) {
             console.error(`Smart research candidates unavailable: ${error.message}`);
             res.status(503).json({ error: 'Smart research candidates are unavailable' });
+        }
+    });
+
+    app.post('/api/algo-trader/smart-research/check-pair', async (req, res) => {
+        try {
+            const result = await checkSmartPair(root, safeObject(req.body), { demoMode: app.locals?.demoMode === true });
+            res.set('Cache-Control', 'no-store');
+            res.json({ result });
+        } catch (error) {
+            const status = Number.isInteger(error.statusCode) ? error.statusCode : 503;
+            if (status !== 400) console.error(`Smart research pair could not be checked: ${error.message}`);
+            res.status(status).json({ error: status === 400 ? error.message : 'Smart research pair could not be checked' });
         }
     });
 

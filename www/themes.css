@@ -1840,3 +1840,11 @@ html[data-theme-mode="light"] .algo-smart-stock-title > span,
 html[data-theme-mode="light"] .algo-stock-chart-heading > div:first-child > span {
   color: var(--os-muted);
 }
+
+html[data-theme-mode="light"] .smart-research-result-grid article strong.matched {
+  color: #27864b;
+}
+
+html[data-theme-mode="light"] .smart-research-result-grid article strong.not-matched {
+  color: #bd4141;
+}

@@ -13,6 +13,7 @@ const { buildJournalAnalytics } = require('../lib/alpaca-journal');
 const { cancelOpenOrder, placeLevelOrder, syncOpenOrders } = require('../lib/alpaca-orders');
 
 const NOW = new Date('2026-10-30T10:00:00Z');
+const SMART_CHART_NOW = new Date('2026-12-03T22:00:00Z');
 
 function makeDb(t) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openstock-demo-mode-'));
@@ -39,12 +40,27 @@ test('the demo Smart account supplies the H20 research layout with both universe
     assert.equal(payload.performance.history.at(-1).equity, payload.performance.metrics.equity);
 });
 
-test('the demo Smart stock charts provide simulated history for SPCX and ANT', () => {
+test('the demo Smart stock charts use Yahoo Finance OHLC bars for SPCX and ANT', () => {
     for (const symbol of ['SPCX', 'ANT']) {
-        const history = demoData.universeHistory(symbol, '1mo', NOW);
+        const history = demoData.universeHistory(symbol, '1mo', SMART_CHART_NOW);
         assert.equal(history.demo_mode, true);
-        assert.equal(history.points.length, 60);
-        assert.ok(history.points.every(point => point.price > 0 && Number.isFinite(Date.parse(point.recorded_at))));
+        assert.match(history.source, /Yahoo Finance.*yfinance/);
+        assert.match(history.source_label, /Yahoo Finance.*through 2026-12-02/);
+        assert.equal(history.interval, '1h');
+        assert.ok(history.points.length > 2);
+        assert.ok(history.points.every(point => point.price > 0
+            && point.low <= point.open && point.low <= point.close
+            && point.high >= point.open && point.high >= point.close
+            && Number.isFinite(point.volume) && Number.isFinite(Date.parse(point.recorded_at))));
+
+        const day = demoData.universeHistory(symbol, '1d', SMART_CHART_NOW);
+        const week = demoData.universeHistory(symbol, '1w', SMART_CHART_NOW);
+        const longer = demoData.universeHistory(symbol, '1y', SMART_CHART_NOW);
+        assert.equal(day.interval, '5m');
+        assert.equal(week.interval, '30m');
+        assert.equal(longer.interval, '1d');
+        assert.ok(day.points.length > 20);
+        assert.ok(week.points.length > 20);
     }
 });
 

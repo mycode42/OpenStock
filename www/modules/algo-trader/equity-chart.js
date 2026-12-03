@@ -235,8 +235,7 @@ export function renderStockChart(symbol, history, range, charts, researchCandida
         change: firstPrice > 0 ? (point.value / firstPrice - 1) * 100 : null,
         selection: { symbol: safeSymbol, timestamp: points[index].recorded_at, price: point.value },
     }));
-    const markers = researchCandidates.filter(candidate => String(candidate.symbol || '').toUpperCase() === safeSymbol
-        && candidate.chart_range === range).flatMap(candidate => {
+    const markers = researchCandidates.filter(candidate => String(candidate.symbol || '').toUpperCase() === safeSymbol).flatMap(candidate => {
         const pointIndex = points.findIndex(point => Date.parse(point.recorded_at) === Date.parse(candidate.timestamp || ''));
         if (pointIndex < 0) return [];
         const point = coords[pointIndex];

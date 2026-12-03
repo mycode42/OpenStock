@@ -64,7 +64,7 @@ test('Smart chart candidate API persists research-only annotations without placi
   } }, created);
   assert.equal(created.statusCode, 201);
   assert.equal(created.body.candidate.research_only, true);
-  assert.equal(created.body.candidate.evaluation.status, 'unverified');
+  assert.equal(created.body.candidate.evaluation.status, 'not_matched');
 
   const listed = response();
   await handlers['GET /api/algo-trader/smart-research/candidates']({}, listed);
@@ -78,6 +78,34 @@ test('Smart chart candidate API persists research-only annotations without placi
   const empty = response();
   await handlers['GET /api/algo-trader/smart-research/candidates']({}, empty);
   assert.deepEqual(empty.body.candidates, []);
+});
+
+test('Smart research pair check stores its result without creating candidate history', async t => {
+  const root = await fixture(t);
+  const handlers = routeHandlers(root, { demoMode: true });
+  const checked = response();
+  await handlers['POST /api/algo-trader/smart-research/check-pair']({ body: {
+    entry: { symbol: 'SPCX', chart_range: '1D', timestamp: '2026-11-10T14:30:00Z', price: 100 },
+    exit: { symbol: 'SPCX', chart_range: '1D', timestamp: '2026-11-11T14:30:00Z', price: 105 },
+  } }, checked);
+
+  assert.equal(checked.statusCode, 200);
+  assert.equal(checked.headers['Cache-Control'], 'no-store');
+  assert.equal(checked.body.result.research_only, true);
+  assert.equal(checked.body.result.entry.evaluation.status, 'not_matched');
+  assert.ok(['matched', 'not_matched'].includes(checked.body.result.exit.evaluation.status));
+  const history = response();
+  await handlers['GET /api/algo-trader/smart-research/candidates']({}, history);
+  assert.deepEqual(history.body.candidates, []);
+  const researchDatabase = new Database(path.join(root, 'data', 'demo', 'algo_market.sqlite3'), { readonly: true });
+  try {
+    const stored = researchDatabase.prepare('SELECT symbol, buy_status, sell_status FROM smart_research_pair_check WHERE id = ?').get(checked.body.result.id);
+    assert.deepEqual(stored, {
+      symbol: 'SPCX', buy_status: 'not_matched', sell_status: checked.body.result.exit.evaluation.status,
+    });
+  } finally {
+    researchDatabase.close();
+  }
 });
 
 function response() {

@@ -95,6 +95,30 @@ class SQLiteBarStore:
                 );
                 CREATE INDEX IF NOT EXISTS macro_observation_lookup
                     ON macro_observation (provider, series_id, observation_date);
+                CREATE TABLE IF NOT EXISTS smart_research_pair_check (
+                    id TEXT PRIMARY KEY,
+                    checked_at TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    entry_timestamp TEXT NOT NULL,
+                    entry_chart_range TEXT NOT NULL,
+                    entry_chart_price REAL NOT NULL,
+                    buy_status TEXT NOT NULL,
+                    buy_reason TEXT NOT NULL,
+                    buy_drawdown_pct REAL,
+                    buy_session_location_pct REAL,
+                    exit_timestamp TEXT NOT NULL,
+                    exit_chart_range TEXT NOT NULL,
+                    exit_chart_price REAL NOT NULL,
+                    sell_status TEXT NOT NULL,
+                    sell_reason TEXT NOT NULL,
+                    sell_signal TEXT,
+                    entry_reference_price REAL NOT NULL,
+                    proposal_kind TEXT NOT NULL,
+                    proposal_json TEXT NOT NULL,
+                    result_json TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS smart_research_pair_check_lookup
+                    ON smart_research_pair_check (symbol, checked_at);
             """)
             columns = {row[1] for row in connection.execute("PRAGMA table_info(market_bar)")}
             if "ingested_at" not in columns:

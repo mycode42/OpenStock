@@ -2,6 +2,7 @@
 
 const { basePrice, priceAt } = require('./demo-seed');
 const { universeHistory: universeReplay } = require('./demo-replay');
+const smartStockHistory = require('./demo-smart-stocks');
 const { calculateMetrics } = require('./algo-trader/equity');
 
 // Prices come from the demo market in demo-seed, the same source the simulated broker quotes from.
@@ -23,8 +24,6 @@ const HISTORY_RANGES = Object.freeze({
     '1y': { duration: 365 * 24 * 60 * 60_000, points: 80, drift: 0.19, volatility: 0.09 },
     '5y': { duration: 1826 * 24 * 60 * 60_000, points: 96, drift: 0.62, volatility: 0.19 },
 });
-
-const SMART_STOCK_BASES = Object.freeze({ SPCX: 135.30, ANT: 29.50 });
 
 function seed(value) {
     return [...String(value)].reduce((sum, character) => ((sum * 31) + character.charCodeAt(0)) % 997, 17);
@@ -97,12 +96,15 @@ function universePayload(nowValue = new Date()) {
 
 function universeHistory(symbol, range, nowValue = new Date()) {
     const normalizedSymbol = String(symbol).toUpperCase();
+    if (normalizedSymbol === 'SPCX' || normalizedSymbol === 'ANT') {
+        return smartStockHistory.history(normalizedSymbol, range, nowValue);
+    }
     const item = UNIVERSE.find(row => row.symbol === normalizedSymbol);
-    const base = item ? basePrice(item.symbol) : SMART_STOCK_BASES[normalizedSymbol];
-    if (base === undefined || !HISTORY_RANGES[range]) return null;
+    if (!item || !HISTORY_RANGES[range]) return null;
     const now = date(nowValue);
     // Real history from the demo replay, the same chart the dashboard shows for this name.
     const replayed = universeReplay(normalizedSymbol, range, now.getTime());
+    const base = basePrice(item.symbol);
     const points = replayed || series(base, normalizedSymbol, range, now, 'price')
         .map(({ price, recorded_at }) => ({ price, recorded_at }));
     return { demo_mode: true, points, start_at: points[0].recorded_at, end_at: points[points.length - 1].recorded_at, observed_at: now.toISOString(), stale: false };

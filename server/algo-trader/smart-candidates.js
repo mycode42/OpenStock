@@ -1,8 +1,11 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const Database = require('better-sqlite3');
 const { runPythonJson } = require('./io');
 const { fetchSmartResearchCandidateBars } = require('./universe');
+const { algoTraderRoot } = require('../../lib/paths');
+const demoSmartStocks = require('../demo-smart-stocks');
 
 const PYTHON_EVALUATOR = [
     'import json, os',
@@ -28,6 +31,80 @@ function candidateKind(candidate) {
 function openEntry(candidates) {
     return candidates.filter(candidate => candidateKind(candidate) === 'entry' && candidate.closed !== true)
         .sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp))[0] || null;
+}
+
+function thresholdChanges(evaluation) {
+    const parameters = evaluation?.parameters || {};
+    const changes = [];
+    const numeric = value => value === null || value === undefined || value === '' ? NaN : Number(value);
+    const drawdown = numeric(evaluation?.drawdown_pct);
+    const minimum = numeric(parameters.entry_drawdown_min_pct);
+    const maximum = numeric(parameters.entry_drawdown_max_pct);
+    const location = numeric(evaluation?.session_location_pct);
+    const locationMaximum = numeric(parameters.session_range_location_max_pct);
+    const rounded = value => Math.round(value * 1000) / 1000;
+    if (Number.isFinite(drawdown) && Number.isFinite(minimum) && drawdown >= 0 && drawdown < minimum) {
+        changes.push({ parameter: 'entry_drawdown_min_pct', current: minimum, proposed: rounded(drawdown), unit: '%' });
+    } else if (Number.isFinite(drawdown) && Number.isFinite(maximum) && drawdown > maximum) {
+        changes.push({ parameter: 'entry_drawdown_max_pct', current: maximum, proposed: rounded(drawdown), unit: '%' });
+    }
+    if (Number.isFinite(location) && Number.isFinite(locationMaximum) && location > locationMaximum) {
+        changes.push({ parameter: 'session_range_location_max_pct', current: locationMaximum, proposed: rounded(location), unit: '%' });
+    }
+    return changes;
+}
+
+function buildPlanProposal(entry, exit = null) {
+    const buy = entry?.evaluation || {};
+    const sell = exit?.evaluation || {};
+    let title;
+    let summary;
+    let changes = [];
+    let kind = 'hold';
+
+    if (!exit) {
+        if (buy.status === 'not_matched') {
+            changes = thresholdChanges(buy);
+            kind = changes.length ? 'test_entry_threshold' : 'review_entry_pattern';
+            title = changes.length ? 'Test an entry threshold adjustment' : 'Review this entry pattern';
+            summary = changes.length
+                ? `This BUY missed the active entry plan. Test the observed threshold value in research replay; this point alone does not justify a live change.`
+                : `This BUY missed the active entry plan, but its recorded metrics do not identify a threshold to test.`;
+        } else if (buy.status === 'matched') {
+            title = 'Keep entry rules unchanged';
+            summary = 'This BUY matches the current entry plan; record the paired exit before proposing a change.';
+        } else {
+            title = 'Wait for a verified entry check';
+            summary = 'The entry check is unverified, so there is not enough evidence to propose a strategy change.';
+        }
+    } else if (sell.status === 'matched' && buy.status === 'not_matched') {
+        changes = thresholdChanges(buy);
+        kind = changes.length ? 'test_entry_threshold' : 'review_entry_pattern';
+        title = changes.length ? 'Test an entry threshold adjustment' : 'Review the entry pattern';
+        summary = changes.length
+            ? 'The SELL matched its planned exit while the paired BUY missed. Test the observed entry threshold value in research replay; this does not change live settings.'
+            : 'The SELL matched its planned exit while the paired BUY missed, but the stored entry metrics do not identify a threshold to test.';
+    } else if (sell.status === 'matched' && buy.status === 'matched') {
+        title = 'Keep the current plan';
+        summary = 'The paired BUY and SELL both match the current Smart plan; no strategy change is suggested by this check.';
+    } else if (sell.status === 'not_matched') {
+        title = 'Keep exit rules unchanged';
+        summary = 'The marked SELL did not reach an active Smart exit target. Keep the plan unchanged pending more outcome evidence.';
+    } else {
+        title = 'Wait for a verified plan check';
+        summary = 'The paired plan check is unverified, so there is not enough evidence to propose a strategy change.';
+    }
+
+    const changeSummary = changes.map(change => `${change.parameter} ${change.current.toFixed(2)}% → ${change.proposed.toFixed(2)}%`).join('; ');
+    return {
+        kind,
+        title,
+        summary,
+        changes,
+        live_change: false,
+        generated_at: new Date().toISOString(),
+        ...(changeSummary ? { change_summary: changeSummary } : {}),
+    };
 }
 
 function candidatePath(root, demoMode) {
@@ -87,12 +164,20 @@ function normalizeInput(input) {
 
 async function evaluate(root, input, { demoMode = false } = {}) {
     if (demoMode) {
-        return {
-            status: 'unverified',
-            matches_signal: false,
-            reason: 'Demo chart data is simulated; this candidate is saved for annotation only.',
-            parameters: null,
-        };
+        const bars = demoSmartStocks.candidateBars(input.symbol, input.timestamp, input.chart_range);
+        try {
+            return await runPythonJson(algoTraderRoot(), PYTHON_EVALUATOR, {
+                SMART_RESEARCH_CANDIDATE_INPUT: JSON.stringify({ ...input, ...bars }),
+            });
+        } catch (error) {
+            return {
+                status: 'unverified',
+                matches_signal: false,
+                reason: 'Yahoo Finance demo bars could not be checked against the Smart plan.',
+                detail: String(error?.message || 'research evaluator unavailable').slice(0, 160),
+                parameters: null,
+            };
+        }
     }
     try {
         const bars = await fetchSmartResearchCandidateBars(root, input.symbol, input.timestamp);
@@ -107,6 +192,115 @@ async function evaluate(root, input, { demoMode = false } = {}) {
             detail: String(error?.message || 'market data unavailable').slice(0, 160),
             parameters: null,
         };
+    }
+}
+
+async function checkSmartPair(root, rawPair, { demoMode = false, candidateEvaluator = evaluate } = {}) {
+    const entryInput = normalizeInput({ ...rawPair?.entry, kind: 'entry' });
+    const exitInput = normalizeInput({ ...rawPair?.exit, kind: 'exit' });
+    if (entryInput.symbol !== exitInput.symbol) {
+        throw new SmartCandidateInputError('The BUY entry and SELL exit must use the same symbol.');
+    }
+    if (Date.parse(exitInput.timestamp) <= Date.parse(entryInput.timestamp)) {
+        throw new SmartCandidateInputError('The SELL exit must be later than the BUY entry.');
+    }
+
+    const buyEvaluation = await candidateEvaluator(root, entryInput, { demoMode });
+    const evaluatedEntryPrice = Number(buyEvaluation?.evaluated_price);
+    const averageEntryPrice = Number.isFinite(evaluatedEntryPrice) && evaluatedEntryPrice > 0
+        ? evaluatedEntryPrice
+        : entryInput.price;
+    const sellEvaluation = await candidateEvaluator(root, {
+        ...exitInput,
+        average_entry_price: averageEntryPrice,
+        partial_trim_sold: false,
+    }, { demoMode });
+    const entry = { ...entryInput, research_only: true, evaluation: buyEvaluation };
+    const exit = { ...exitInput, research_only: true, evaluation: sellEvaluation, entry_reference_price: averageEntryPrice };
+    const result = {
+        id: randomUUID(),
+        checked_at: new Date().toISOString(),
+        research_only: true,
+        entry,
+        exit,
+        proposal: buildPlanProposal(entry, exit),
+    };
+    await persistSmartPairCheck(root, result, { demoMode });
+    return result;
+}
+
+async function persistSmartPairCheck(root, result, { demoMode = false } = {}) {
+    const databasePath = path.join(root, 'data', ...(demoMode ? ['demo'] : []), 'algo_market.sqlite3');
+    await fs.mkdir(path.dirname(databasePath), { recursive: true });
+    const database = new Database(databasePath);
+    const numeric = value => value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+    const entryEvaluation = result.entry.evaluation || {};
+    const exitEvaluation = result.exit.evaluation || {};
+    try {
+        database.pragma('busy_timeout = 20000');
+        database.pragma('journal_mode = WAL');
+        database.exec(`
+            CREATE TABLE IF NOT EXISTS smart_research_pair_check (
+                id TEXT PRIMARY KEY,
+                checked_at TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                entry_timestamp TEXT NOT NULL,
+                entry_chart_range TEXT NOT NULL,
+                entry_chart_price REAL NOT NULL,
+                buy_status TEXT NOT NULL,
+                buy_reason TEXT NOT NULL,
+                buy_drawdown_pct REAL,
+                buy_session_location_pct REAL,
+                exit_timestamp TEXT NOT NULL,
+                exit_chart_range TEXT NOT NULL,
+                exit_chart_price REAL NOT NULL,
+                sell_status TEXT NOT NULL,
+                sell_reason TEXT NOT NULL,
+                sell_signal TEXT,
+                entry_reference_price REAL NOT NULL,
+                proposal_kind TEXT NOT NULL,
+                proposal_json TEXT NOT NULL,
+                result_json TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS smart_research_pair_check_lookup
+                ON smart_research_pair_check (symbol, checked_at);
+        `);
+        database.prepare(`
+            INSERT INTO smart_research_pair_check (
+                id, checked_at, symbol, entry_timestamp, entry_chart_range, entry_chart_price,
+                buy_status, buy_reason, buy_drawdown_pct, buy_session_location_pct,
+                exit_timestamp, exit_chart_range, exit_chart_price, sell_status, sell_reason,
+                sell_signal, entry_reference_price, proposal_kind, proposal_json, result_json
+            ) VALUES (
+                @id, @checked_at, @symbol, @entry_timestamp, @entry_chart_range, @entry_chart_price,
+                @buy_status, @buy_reason, @buy_drawdown_pct, @buy_session_location_pct,
+                @exit_timestamp, @exit_chart_range, @exit_chart_price, @sell_status, @sell_reason,
+                @sell_signal, @entry_reference_price, @proposal_kind, @proposal_json, @result_json
+            )
+        `).run({
+            id: result.id,
+            checked_at: result.checked_at,
+            symbol: result.entry.symbol,
+            entry_timestamp: result.entry.timestamp,
+            entry_chart_range: result.entry.chart_range,
+            entry_chart_price: result.entry.price,
+            buy_status: entryEvaluation.status || 'unverified',
+            buy_reason: entryEvaluation.reason || '',
+            buy_drawdown_pct: numeric(entryEvaluation.drawdown_pct),
+            buy_session_location_pct: numeric(entryEvaluation.session_location_pct),
+            exit_timestamp: result.exit.timestamp,
+            exit_chart_range: result.exit.chart_range,
+            exit_chart_price: result.exit.price,
+            sell_status: exitEvaluation.status || 'unverified',
+            sell_reason: exitEvaluation.reason || '',
+            sell_signal: exitEvaluation.sell_signal || null,
+            entry_reference_price: result.exit.entry_reference_price,
+            proposal_kind: result.proposal.kind,
+            proposal_json: JSON.stringify(result.proposal),
+            result_json: JSON.stringify(result),
+        });
+    } finally {
+        database.close();
     }
 }
 
@@ -159,6 +353,7 @@ async function createSmartCandidate(root, rawInput, { demoMode = false, candidat
             candidate.paired_exit_ids = [];
             candidate.partial_trim_sold = false;
             candidate.closed = false;
+            candidate.proposal = buildPlanProposal(candidate);
         } else {
             candidate.paired_entry_id = pairedEntry.id;
             candidate.paired_entry_at = pairedEntry.timestamp;
@@ -170,6 +365,7 @@ async function createSmartCandidate(root, rawInput, { demoMode = false, candidat
                 candidate.plan_target_price = Number(target);
                 candidate.planned_return_pct = (Number(target) / entryReferencePrice - 1) * 100;
             }
+            candidate.proposal = buildPlanProposal(pairedEntry, candidate);
             pairedEntry.paired_exit_ids = [...new Set([...(pairedEntry.paired_exit_ids || []), id])];
             if (evaluation.status === 'matched' && evaluation.sell_signal === 'sideways_trim') pairedEntry.partial_trim_sold = true;
             if (evaluation.status === 'matched' && evaluation.sell_signal === 'full_exit') pairedEntry.closed = true;
@@ -206,4 +402,4 @@ async function deleteSmartCandidate(root, id, { demoMode = false } = {}) {
     });
 }
 
-module.exports = { normalizeInput, listSmartCandidates, createSmartCandidate, deleteSmartCandidate, SmartCandidateInputError };
+module.exports = { normalizeInput, listSmartCandidates, createSmartCandidate, checkSmartPair, deleteSmartCandidate, buildPlanProposal, SmartCandidateInputError };
