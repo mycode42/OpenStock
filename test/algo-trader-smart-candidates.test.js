@@ -51,6 +51,23 @@ test('demo chart checks use Yahoo Finance bars and the active Smart settings', a
     assert.doesNotMatch(candidate.evaluation.reason, /Yahoo Finance demo bars could not be checked/);
 });
 
+test('demo pair checks evaluate real Yahoo Finance BUY and SELL chart points without Python', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openstock-smart-candidates-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+
+    const result = await checkSmartPair(root, {
+        entry: { symbol: 'SPCX', chart_range: '1D', timestamp: '2026-12-02T14:30:00Z', price: 136.9 },
+        exit: { symbol: 'SPCX', chart_range: '1D', timestamp: '2026-12-02T20:55:00Z', price: 139.88 },
+    }, { demoMode: true });
+
+    assert.notEqual(result.entry.evaluation.status, 'unverified');
+    assert.notEqual(result.exit.evaluation.status, 'unverified');
+    assert.ok(result.entry.evaluation.evaluated_bar_at);
+    assert.ok(result.exit.evaluation.evaluated_bar_at);
+    assert.equal(result.entry.evaluation.parameters.strategy_version, 'smart-pullback-research-v1');
+    assert.equal(result.execution_analysis.available, false);
+});
+
 test('Smart chart candidates pair exits to the open entry and preserve the one-cycle plan', async t => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openstock-smart-candidates-'));
     t.after(() => fs.rm(root, { recursive: true, force: true }));

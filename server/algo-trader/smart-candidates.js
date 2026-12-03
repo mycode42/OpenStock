@@ -7,6 +7,7 @@ const { fetchSmartResearchCandidateBars } = require('./universe');
 const { algoTraderRoot } = require('../../lib/paths');
 const demoSmartStocks = require('../demo-smart-stocks');
 const { analyzeSmartPair } = require('./smart-pair-analysis');
+const { evaluateDemoCandidate } = require('./smart-demo-candidate');
 
 const PYTHON_EVALUATOR = [
     'import json, os',
@@ -167,10 +168,7 @@ async function evaluate(root, input, { demoMode = false } = {}) {
     if (demoMode) {
         const bars = demoSmartStocks.candidateBars(input.symbol, input.timestamp, input.chart_range);
         try {
-            return await runPythonJson(algoTraderRoot(), PYTHON_EVALUATOR, {
-                SMART_RESEARCH_CANDIDATE_INPUT: JSON.stringify({ ...input, ...bars }),
-                SMART_STRATEGY_SETTINGS_PATH: path.join(root, 'data', 'smart', 'strategy-settings.json'),
-            });
+            return await evaluateDemoCandidate(root, input, bars);
         } catch (error) {
             return {
                 status: 'unverified',
