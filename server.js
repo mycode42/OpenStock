@@ -1,4 +1,5 @@
 const path = require('node:path');
+const fs = require('node:fs');
 const paths = require('./lib/paths');
 require('dotenv').config({ path: paths.configFilePath(), quiet: true });
 const express = require('express');
@@ -29,6 +30,10 @@ const { rawDatabase } = require('./server/alpaca-profile');
 const { SNAPSHOT_MINUTES, captureAlpacaEquitySnapshot } = require('./lib/alpaca-equity-snapshots');
 const { syncOpenOrders } = require('./lib/alpaca-orders');
 const { monitorPaths, createMonitorLogger, runMonitorCycle, startMonitorLoop } = require('./lib/monitor-cycle');
+
+const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'www', 'index.html'), 'utf8');
+const DEMO_ADSENSE_SNIPPET = `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8991457323732240"
+    crossorigin="anonymous"></script>`;
 
 function createApp({
     db: suppliedDb,
@@ -147,7 +152,8 @@ function createApp({
     });
     // Compress only Algo Trader responses; preserve the existing API cache policy.
     app.use('/api/algo-trader', compression());
-    app.use(express.static(path.join(__dirname, 'www')));
+    // The SPA shell is served below so the demo can include its AdSense verification tag only.
+    app.use(express.static(path.join(__dirname, 'www'), { index: false }));
     app.locals.alpacaQuoteFeed = createAlpacaQuoteFeed({ app, now });
 
     require('./server/routes/stocks')({
@@ -208,7 +214,8 @@ function createApp({
 
     // Serve index.html for all other routes (SPA fallback)
     app.get('/', (req, res) => {
-        res.sendFile(path.join(__dirname, 'www', 'index.html'));
+        const html = INDEX_HTML.replace('<!-- demo-adsense -->', app.locals.demoMode ? DEMO_ADSENSE_SNIPPET : '');
+        res.type('html').send(html);
     });
 
     return app;
