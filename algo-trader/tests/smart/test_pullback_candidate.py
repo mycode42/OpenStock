@@ -49,6 +49,22 @@ def test_entry_signal_requires_confident_pullback_and_lower_half_of_session():
     ) is None
 
 
+def test_h20_entry_ceiling_includes_the_requested_deeper_smart_signal():
+    assert candidate.ENTRY_DRAWDOWN_MAX == pytest.approx(0.2661)
+    assert candidate.entry_signal(
+        price=100.5,
+        anchor=134.0,
+        session_low=100.0,
+        session_high=101.0,
+    ) is not None
+    assert candidate.entry_signal(
+        price=97.82,
+        anchor=134.0,
+        session_low=97.0,
+        session_high=98.0,
+    ) is None
+
+
 def test_confidence_sizing_maps_user_price_examples_and_uses_factor_as_soft_tilt():
     drawdown_125 = 1 - 125 / 134
     drawdown_110 = 1 - 110 / 134

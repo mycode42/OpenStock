@@ -21,7 +21,7 @@ REFERENCE_SESSIONS = 20
 # $134, so the rules continue to scale as the stock's price changes.
 ENTRY_DRAWDOWN_MIN = 1.0 - 125.0 / 134.0
 CONFIDENCE_FULL_DRAWDOWN = 1.0 - 110.0 / 134.0
-ENTRY_DRAWDOWN_MAX = 0.20456  # upper end of the historical buy-fill band
+ENTRY_DRAWDOWN_MAX = 0.2661  # user-approved deeper Smart H20 entry ceiling
 MIN_CYCLE_DEPLOYMENT = 0.30   # $30k of $100k free cash at the $125 example
 MAX_CYCLE_DEPLOYMENT = 0.90   # preserve 10% cash; $90k of $100k at the $110 example
 

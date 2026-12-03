@@ -370,7 +370,7 @@ def analyze(bars: list[dict], *, profit_target: float = DEFAULT_PROFIT_TARGET) -
             "cycle_entry": "close of the TIB candle ending 21:00 Europe/Berlin",
             "successful_cycle_proxy": f"+{profit_target * 100:.1f}% target touched in the first 20 minutes of next U.S. session, with 25 bp high cushion",
             "caution_trigger": "after two consecutive successful evening-to-open target touches; first following U.S. session is caution session +1",
-            "reentry_signal": "first completed bar satisfying existing causal H20 signal: 6.716%-20.456% below the prior 20 completed session highs and in the lower half of the running session range",
+            "reentry_signal": "first completed bar satisfying existing causal H20 signal: 6.716%-26.61% below the prior 20 completed session highs and in the lower half of the running session range",
             "dynamic_size": "minimum + (1-minimum) * max(clamp(drawdown_from_post-win-high / drop_threshold), clamp(elapsed_sessions / time_threshold))",
             "drop_threshold": "drawdown from the second target sale price or any later TIB candle high, through the H20 signal bar",
             "sizing_base": "existing H20 confidence-based target deployment; dynamic factor multiplies it, so the caution rule does not block a valid buy signal",

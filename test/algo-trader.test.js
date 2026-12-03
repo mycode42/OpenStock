@@ -73,7 +73,7 @@ test('Smart setting application requires the order token and never applies from 
     candidateEvaluator: async (_root, input) => input.kind === 'entry'
       ? {
         status: 'matched', evaluated_bar_at: '2026-12-03T17:00:00Z', evaluated_price: 99.7,
-        parameters: { reference_sessions: 20, entry_drawdown_min_pct: 6.72, entry_drawdown_max_pct: 20.46, session_range_location_max_pct: 50 },
+        parameters: { reference_sessions: 20, entry_drawdown_min_pct: 6.72, entry_drawdown_max_pct: 26.61, session_range_location_max_pct: 50 },
       }
       : { status: 'matched', sell_signal: 'sideways_trim', evaluated_price: 101, sell_targets: { sideways_trim: 100.697, full_exit: 104.685 } },
   });

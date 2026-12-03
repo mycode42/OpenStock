@@ -142,7 +142,7 @@ test('a matched SELL proposes a research threshold test when its paired BUY miss
             reason: 'Price is 5.10% below H20; the active band starts at 6.72%.',
             parameters: {
                 entry_drawdown_min_pct: 6.716,
-                entry_drawdown_max_pct: 20.456,
+                entry_drawdown_max_pct: 26.61,
                 session_range_location_max_pct: 50,
             },
         }
@@ -234,7 +234,7 @@ test('a green pair compares with Smart daemon history and can apply its supporte
             reason: 'Matches the active H20 pullback band and lower-half session-range rule.',
             parameters: {
                 reference_sessions: 20, entry_drawdown_min_pct: 6.72,
-                entry_drawdown_max_pct: 20.46, session_range_location_max_pct: 50,
+                entry_drawdown_max_pct: 26.61, session_range_location_max_pct: 50,
             },
         }
         : {

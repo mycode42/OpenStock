@@ -13,7 +13,7 @@ const SMART_SETTINGS = Object.freeze({
     bar_timeframe: '5Min',
     reference_high: 'highest high of the previous 20 completed sessions',
     entry_drawdown_min_pct: 100 * (1 - 125 / 134),
-    entry_drawdown_max_pct: 20.456,
+    entry_drawdown_max_pct: 26.61,
     confidence_anchor_1_price: 125,
     confidence_anchor_1_pct: 0.5,
     confidence_anchor_2_price: 110,

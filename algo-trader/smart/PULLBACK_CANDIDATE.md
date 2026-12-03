@@ -9,7 +9,7 @@ The strategy accepts the user's long-term positive-drift assumption as an explic
 ## Reference and buy rules
 
 1. At each session, calculate `H20`, the highest high from the previous 20 completed sessions. Freeze it for the active correction cycle.
-2. A completed 5-minute bar qualifies when its close is 6.716% to 20.456% below `H20`, and its close is in the lower half of that session's running high-low range. Confidence reaches its maximum at the $110 example and stays capped through the historical 20.456% drawdown limit.
+2. A completed 5-minute bar qualifies when its close is 6.716% to 26.61% below `H20`, and its close is in the lower half of that session's running high-low range. Confidence reaches its maximum at the $110 example and stays capped through the 26.61% entry ceiling.
 3. Convert the user examples into relative drawdown levels, using `H20 = $134` as the illustration: a price of $125 is a 6.716% pullback and $110 is a 17.910% pullback. The levels therefore adapt as the stock price changes.
 4. Target invested cost basis is 30% of free cash at cycle start at the $125 example, increasing linearly to 90% at the $110 example. A $100,000 cycle therefore targets $30,000 at the first level and $90,000 total at the deeper level. If the first $30,000 was already invested, the next buy targets the difference, capped by available cash and the 90% cycle budget.
 5. The Smart multi-factor composite provides a non-vetoing size tilt of up to 10% at intermediate confidence. It does not change the $125 or $110 example amounts and cannot suppress a signal.
