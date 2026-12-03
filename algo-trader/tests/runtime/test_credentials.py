@@ -27,6 +27,16 @@ def test_llm_provider_key_is_resolved_from_provider_name():
     }) == ("ANTHROPIC_API_KEY",)
 
 
+def test_alpaca_history_backfill_uses_dashboard_data_credentials_only():
+    assert missing_credentials("alpaca-equity-history-backfill", {}) == (
+        "ALPACA_MANUAL_API_KEY", "ALPACA_MANUAL_API_SECRET",
+    )
+    assert missing_credentials("alpaca-equity-history-backfill", {
+        "ALPACA_MANUAL_API_KEY": "dashboard-key",
+        "ALPACA_MANUAL_API_SECRET": "dashboard-secret",
+    }) == ()
+
+
 def test_unknown_service_fails_closed():
     with pytest.raises(ValueError, match="unknown Algo Trader service"):
         missing_credentials("unreviewed-job", {})

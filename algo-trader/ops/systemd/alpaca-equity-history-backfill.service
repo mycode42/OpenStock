@@ -1,0 +1,21 @@
+# Template: scripts/install_units.py renders {ROOT}, {ENV_FILE}, and {PYTHON}.
+# This is a read-only Alpaca data job using the Dashboard account credentials.
+[Unit]
+Description=Backfill Alpaca daily equity history for options research
+
+[Service]
+Type=oneshot
+TimeoutStartSec=12h
+WorkingDirectory={ROOT}
+EnvironmentFile={ENV_FILE}
+Environment=PYTHONUNBUFFERED=1
+ExecCondition={PYTHON} {ROOT}/scripts/credential_gate.py --service alpaca-equity-history-backfill
+ExecStart={PYTHON} -m scripts.options.alpaca_equity_history_backfill --adjustment both
+StandardOutput=append:{ROOT}/data/algo/logs/alpaca-equity-history-backfill.log
+StandardError=append:{ROOT}/data/algo/logs/alpaca-equity-history-backfill.log
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths={ROOT}/data /run/lock

@@ -357,7 +357,7 @@ function activityView(state, journal, research) {
     return activities.filter(item => item.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 24);
 }
 
-async function buildPayload(root, { includeHistory = true } = {}) {
+async function buildPayload(root, { includeHistory = true, env = process.env } = {}) {
     const dataDir = path.join(root, 'data');
     const state = await readCoordinatorState(root);
     if (!state.strategy_portfolio || typeof state.strategy_portfolio !== 'object') throw new Error('Algo coordinator state is incomplete');
@@ -377,6 +377,10 @@ async function buildPayload(root, { includeHistory = true } = {}) {
     // The saved flag is the last scan's result and is not rewritten at the close, so a closed market is reported here, as for Options.
     const marketClosed = String(state.market_state || '').toUpperCase() === 'CLOSED';
     const entryPauseReasons = Array.isArray(portfolio.entry_pause_reasons) ? portfolio.entry_pause_reasons.map(reason => String(reason).slice(0, 180)) : [];
+    const missingCredentials = ['ALPACA_EQUITY_API_KEY', 'ALPACA_EQUITY_API_SECRET', 'ALPACA_EQUITY_ACCOUNT_ID']
+        .filter(name => !String(env[name] || '').trim());
+    if (missingCredentials.length) entryPauseReasons.push(`Add ${missingCredentials.join(', ')} to .env to connect the Equity paper account`);
+    else if (!portfolio.account_id) entryPauseReasons.push('Waiting for the Equity paper account to complete its first sync');
     if (marketClosed) entryPauseReasons.push('Equity market is closed');
     return {
         account: {

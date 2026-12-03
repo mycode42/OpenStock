@@ -38,11 +38,11 @@ Install Node.js 22 or newer, Python 3.12, and a C/C++ build toolchain for the na
 
 #### Step 1 — prepare your settings
 
-Run `npm start` once. If the manual account keys are missing, OpenStock creates a private `.env` if needed, prints the setup instructions, and exits. Add your Alpaca **paper** key and secret as `ALPACA_MANUAL_API_KEY` and `ALPACA_MANUAL_API_SECRET`. For the recommended setup, use the Equity paper account for the Dashboard too. See the [Getting started tutorial](docs/getting-started.md) for the account mapping.
+Run `npm start` once. If the manual account keys are missing, OpenStock creates a private `.env` if needed, prints the setup instructions, and exits. Add your Alpaca **paper** key and secret as `ALPACA_MANUAL_API_KEY` and `ALPACA_MANUAL_API_SECRET`. For the recommended setup, use the Equity paper account for the Dashboard too. Algo services also need their account keys: Equity and Options share `ALPACA_EQUITY_*`; Smart and Momentum use separate paper accounts.
 
 #### Step 2 — start OpenStock
 
-Save `.env`, then run `npm start` again. OpenStock starts the website and sets up supported user-level services. Keep strategy endpoints on paper; optional LLM/report timers and ThetaData stay disabled unless enabled. Linux services need a running systemd user manager; macOS scheduled jobs run while you are logged in and the Mac is awake. To start only the website, use `OPENSTOCK_SKIP_ALGO_SETUP=1 npm start`. For service details, see [Algo Trader setup](algo-trader/docs/setup.md).
+Save `.env`, then run `npm start` again. OpenStock starts the website, initializes the coordinator database, sets up supported services, and starts the read-only Alpaca research-history backfill using the Dashboard account. Keep strategy endpoints on paper; optional LLM timers and ThetaData stay disabled until configured. Linux services need a running systemd user manager; macOS scheduled jobs run while you are logged in and the Mac is awake. For service details, see [Algo Trader setup](algo-trader/docs/setup.md).
 
 For simulated data, explicitly run npm run demo; it uses an isolated database and does not contact a broker. See [Demo mode](docs/demo-mode.md) for details.
 
@@ -128,7 +128,7 @@ The Algo Trader UI is integrated into OpenStock, but its Python workers run sepa
 
 - `equity.service` and `options.service`: long-running Equity coordinator and Options sleeve; both use the Equity account.
 - `smart.timer` and `momentum-paper.timer`: scheduled paper strategies for their separate Smart and Momentum accounts.
-- `health.timer`, `options-history-capture.timer`, and `rotate-logs.timer`: supporting health checks, options history capture, and log housekeeping.
+- `health.timer`, `options-history-capture.timer`, `alpaca-equity-history-backfill.timer`, and `rotate-logs.timer`: supporting health checks, options capture, automatic Alpaca history backfill, and log housekeeping.
 - `equity-research.timer`, `llm-driven.timer`, and `llm-digest.timer`: optional research/report tasks that call the configured LLM provider; some send Telegram reports.
 - `theta-pipeline.timer`: remains disabled unless an active ThetaData subscription is configured.
 

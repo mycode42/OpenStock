@@ -1,5 +1,9 @@
 const path = require('node:path');
 const { timingSafeEqual } = require('node:crypto');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const { configFilePath } = require('../../lib/paths');
+const { saveThetaDataKey } = require('../algo-trader/env-settings');
 const { readCoordinatorState, readJson, safeObject } = require('../algo-trader/io');
 const { attachEuroAmounts, equityStrategyPerformance, optionsStrategyPerformance } = require('../algo-trader/performance');
 const { loadOptionsSettings, loadSettings } = require('../algo-trader/settings');
@@ -14,6 +18,24 @@ const research = require('../algo-trader/research-control');
 const { buildMomentumPayload } = require('../algo-trader/momentum-paper');
 const { listSmartCandidates, createSmartCandidate, checkSmartPair, deleteSmartCandidate } = require('../algo-trader/smart-candidates');
 const { applySmartPairProposal } = require('../algo-trader/smart-pair-analysis');
+const execFileAsync = promisify(execFile);
+
+async function activateThetaPipeline() {
+    if (process.platform === 'linux') {
+        await execFileAsync('systemctl', ['--user', 'enable', '--now', 'theta-pipeline.timer'], { timeout: 15000 });
+        await execFileAsync('systemctl', ['--user', 'start', '--no-block', 'theta-pipeline.service'], { timeout: 15000 });
+        return true;
+    }
+    // The launchd scheduler reloads .env every few seconds and runs enabled
+    // history jobs as soon as their required keys appear. Confirm setup loaded it.
+    if (process.platform === 'darwin') {
+        const uid = process.getuid?.();
+        if (uid === undefined) return false;
+        await execFileAsync('launchctl', ['print', `gui/${uid}/com.openstock.algo.scheduler`], { timeout: 15000 });
+        return true;
+    }
+    return false;
+}
 
 function mergeOptionsIntoEquity(equityPayload, optionsPayload) {
     const equityPerformance = safeObject(equityPayload.strategy_performance);
@@ -262,9 +284,9 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
         }
         try {
             const payload = account === 'smart'
-                ? await buildSmartPayload(root, { includeHistory })
+                ? await buildSmartPayload(root, { includeHistory, env })
                 : mergeOptionsIntoEquity(
-                    await buildPayload(root, { includeHistory }),
+                    await buildPayload(root, { includeHistory, env }),
                     await readOptionsForEquity(root),
                 );
             res.json(payload);
@@ -353,10 +375,29 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
         if (app.locals?.demoMode) return res.json(app.locals.demoData.dataStatusPayload(now()));
         try {
             res.set('Cache-Control', 'no-store');
-            res.json(await buildDataStatus({ root, envPath: path.join(root, '..', '.env'), now: now() }));
+            res.json(await buildDataStatus({ root, envPath: configFilePath(env), now: now(), env }));
         } catch (error) {
             console.error(`Algo data status unavailable: ${error.message}`);
             res.status(503).json({ error: 'Data status is unavailable' });
+        }
+    });
+
+    app.post('/api/algo-trader/research/theta-key', async (req, res) => {
+        if (app.locals?.demoMode) return res.status(409).json({ error: 'ThetaData setup is unavailable in demo mode.' });
+        try {
+            const key = String(req.body?.api_key || '').trim();
+            await saveThetaDataKey(configFilePath(env), key);
+            env.THETA_DATA_API_KEY = key;
+            env.OPENSTOCK_ENABLE_THETA_TIMER = '1';
+            let scheduled = false;
+            try { scheduled = await activateThetaPipeline(); }
+            catch (error) { console.warn(`ThetaData key saved; pipeline activation is pending: ${error.message}`); }
+            res.set('Cache-Control', 'no-store');
+            res.json({ saved: true, scheduled });
+        } catch (error) {
+            const status = Number.isInteger(error.statusCode) ? error.statusCode : 500;
+            if (status >= 500) console.error(`ThetaData key could not be saved: ${error.message}`);
+            res.status(status).json({ error: status === 400 ? error.message : 'ThetaData setup could not be saved.' });
         }
     });
 

@@ -8,13 +8,13 @@ from datetime import date, datetime, timedelta
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import time
 from zoneinfo import ZoneInfo
 
 import requests
 
-from broker.options import OptionsPaperClient
 from options.research.universe import history_start_date, history_underlyings, load_history_universe
 from market.store import SQLiteBarStore
 from runtime.paths import DATA_DIR
@@ -24,6 +24,65 @@ ET = ZoneInfo("America/New_York")
 OUTPUT_DIR = DATA_DIR / "options" / "research" / "alpaca"
 THETA_DIR = DATA_DIR / "options" / "research" / "theta"
 PAGE_LIMIT = 10000
+DATA_BASE = os.environ.get("ALPACA_DATA_BASE_URL", "https://data.alpaca.markets").rstrip("/")
+DEFAULT_FEED = os.getenv("ALPACA_DATA_FEED", "sip").strip().lower()
+if DEFAULT_FEED not in {"sip", "iex"}:
+    DEFAULT_FEED = "sip"
+
+
+class DashboardAlpacaDataClient:
+    """Read-only historical bars authenticated with the Dashboard Alpaca account."""
+
+    def __init__(self, session: requests.Session | None = None) -> None:
+        self.key = (os.getenv("ALPACA_MANUAL_API_KEY") or "").strip()
+        self.secret = (os.getenv("ALPACA_MANUAL_API_SECRET") or "").strip()
+        if not self.key or not self.secret:
+            raise RuntimeError("Set ALPACA_MANUAL_API_KEY and ALPACA_MANUAL_API_SECRET to backfill Alpaca history")
+        self.session = session or requests.Session()
+        self.headers = {
+            "APCA-API-KEY-ID": self.key,
+            "APCA-API-SECRET-KEY": self.secret,
+            "Accept": "application/json",
+        }
+
+    def stock_bars(
+        self, symbol: str, *, start: date, end: date,
+        limit: int = PAGE_LIMIT, adjustment: str = "raw", feed: str = "sip",
+    ) -> list[dict]:
+        params = {
+            "timeframe": "1Day", "start": start.isoformat(), "end": end.isoformat(),
+            "limit": min(PAGE_LIMIT, max(1, int(limit))), "feed": feed, "sort": "asc",
+        }
+        if adjustment != "raw":
+            params["adjustment"] = adjustment
+        output: list[dict] = []
+        page_token = None
+        seen_tokens: set[str] = set()
+        for _ in range(1000):
+            request_params = dict(params)
+            if page_token:
+                request_params["page_token"] = page_token
+            response = self.session.get(
+                f"{DATA_BASE}/v2/stocks/{symbol.upper()}/bars",
+                headers=self.headers,
+                params=request_params,
+                timeout=15,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            bars = payload.get("bars", []) if isinstance(payload, dict) else payload
+            if not isinstance(bars, list):
+                raise ValueError("Alpaca stock bars response is malformed")
+            output.extend(row for row in bars if isinstance(row, dict))
+            next_token = payload.get("next_page_token") if isinstance(payload, dict) else None
+            if not next_token:
+                return output
+            next_token = str(next_token)
+            if next_token in seen_tokens:
+                raise RuntimeError("Alpaca stock bars pagination repeated a page token")
+            seen_tokens.add(next_token)
+            page_token = next_token
+        raise RuntimeError("Alpaca stock bars pagination exceeded 1000 pages")
 
 
 def _research_symbols() -> list[str]:
@@ -83,21 +142,25 @@ def _legacy_split_bars(symbol: str, *, start: date, end: date, feed: str) -> lis
 
 
 def _fetch_bars(
-    client: OptionsPaperClient, symbol: str, *, start: date, end: date,
+    client: DashboardAlpacaDataClient, symbol: str, *, start: date, end: date,
     feed: str, adjustment: str,
-) -> list[dict]:
-    for attempt in range(6):
-        try:
-            return client.stock_bars(
-                symbol, start=start, end=end, limit=PAGE_LIMIT,
-                adjustment=adjustment, feed=feed,
-            )
-        except requests.RequestException as error:
-            response = getattr(error, "response", None)
-            status = getattr(response, "status_code", None)
-            if attempt == 5 or (status is not None and status < 500 and status != 429):
-                raise
-            time.sleep(min(2 ** attempt, 30))
+) -> tuple[list[dict], str]:
+    feeds = [feed, "iex"] if feed == "sip" else [feed]
+    for index, actual_feed in enumerate(feeds):
+        for attempt in range(6):
+            try:
+                return client.stock_bars(
+                    symbol, start=start, end=end, limit=PAGE_LIMIT,
+                    adjustment=adjustment, feed=actual_feed,
+                ), actual_feed
+            except requests.RequestException as error:
+                response = getattr(error, "response", None)
+                status = getattr(response, "status_code", None)
+                if index == 0 and len(feeds) > 1 and status == 403:
+                    break
+                if attempt == 5 or (status is not None and status < 500 and status != 429):
+                    raise
+                time.sleep(min(2 ** attempt, 30))
     raise RuntimeError(f"Alpaca bars request failed repeatedly for {symbol}")
 
 
@@ -116,16 +179,21 @@ def _already_current(row: dict | None, *, end: date) -> bool:
 
 
 def _collect_adjustment(
-    client: OptionsPaperClient, store: SQLiteBarStore,
+    client: DashboardAlpacaDataClient, store: SQLiteBarStore,
     coverage: dict[tuple[str, str, str, str], dict], symbol: str, *,
     start: date, end: date, feed: str, adjustment: str, refresh: bool,
 ) -> dict:
     key = (feed, adjustment, "1Day", symbol)
     existing = coverage.get(key)
+    actual_feed = feed
+    if not existing and feed == "sip":
+        fallback_key = ("iex", adjustment, "1Day", symbol)
+        if fallback_key in coverage:
+            key, existing, actual_feed = fallback_key, coverage[fallback_key], "iex"
     if not refresh and _already_current(existing, end=end):
         return {
             "underlying": symbol, "adjustment": adjustment, "status": "current",
-            "bar_count": existing["rows"], "source": "SQLite",
+            "bar_count": existing["rows"], "source": "SQLite", "feed": actual_feed,
         }
 
     fetch_start = start
@@ -142,7 +210,7 @@ def _collect_adjustment(
         if bars is not None:
             source = "legacy Alpaca archive"
     if bars is None:
-        bars = _fetch_bars(
+        bars, actual_feed = _fetch_bars(
             client, symbol, start=fetch_start, end=end,
             feed=feed, adjustment=adjustment,
         )
@@ -161,13 +229,14 @@ def _collect_adjustment(
     bars = [by_timestamp[key] for key in sorted(by_timestamp)]
     if bars:
         store.write_bars(
-            {symbol: bars}, feed=feed, timeframe="1Day", adjustment=adjustment,
+            {symbol: bars}, feed=actual_feed, timeframe="1Day", adjustment=adjustment,
             data_tier="algo_trader_plus", requested_start=start.isoformat(),
             requested_end=end.isoformat(),
         )
         first, last = bars[0]["t"], bars[-1]["t"]
+        key = (actual_feed, adjustment, "1Day", symbol)
         coverage[key] = {
-            "feed": feed, "adjustment": adjustment, "timeframe": "1Day",
+            "feed": actual_feed, "adjustment": adjustment, "timeframe": "1Day",
             "symbol": symbol, "rows": len(bars),
             "first": min(str(existing.get("first")), first) if existing else first,
             "last": max(str(existing.get("last")), last) if existing else last,
@@ -177,14 +246,14 @@ def _collect_adjustment(
         return {
             "underlying": symbol, "adjustment": adjustment, "status": "current",
             "bar_count": existing["rows"], "last_session": str(existing["last"])[:10],
-            "source": "SQLite (no newer session bars)",
+            "source": "SQLite (no newer session bars)", "feed": actual_feed,
         }
     else:
         status = "empty"
     return {
         "underlying": symbol, "adjustment": adjustment, "status": status,
         "bar_count": len(bars), "first_session": bars[0]["t"][:10] if bars else None,
-        "last_session": bars[-1]["t"][:10] if bars else None, "source": source,
+        "last_session": bars[-1]["t"][:10] if bars else None, "source": source, "feed": actual_feed,
     }
 
 
@@ -217,7 +286,7 @@ def main() -> int:
         "--end-date", type=date.fromisoformat,
         default=datetime.now(ET).date() - timedelta(days=1),
     )
-    parser.add_argument("--feed", choices=("sip", "iex"), default="sip")
+    parser.add_argument("--feed", choices=("sip", "iex"), default=DEFAULT_FEED)
     parser.add_argument("--adjustment", choices=("raw", "split", "both"), default="both")
     parser.add_argument("--refresh", action="store_true", help="redownload full requested history even when SQLite is current")
     parser.add_argument(
@@ -240,7 +309,7 @@ def main() -> int:
     if args.prune_json_after_import and (adjustments != ["raw", "split"] or set(symbols) != set(all_symbols)):
         parser.error("--prune-json-after-import requires both adjustments and the full 117-symbol universe")
 
-    client = OptionsPaperClient()
+    client = DashboardAlpacaDataClient()
     store = SQLiteBarStore()
     coverage = _coverage_map(store)
     results = []
@@ -283,7 +352,8 @@ def main() -> int:
         missing = []
         for symbol in symbols:
             for adjustment in adjustments:
-                entry = verified.get((args.feed, adjustment, "1Day", symbol))
+                result = next((row for row in results if row["underlying"] == symbol and row["adjustment"] == adjustment), {})
+                entry = verified.get((result.get("feed", args.feed), adjustment, "1Day", symbol))
                 if not _already_current(entry, end=args.end_date):
                     missing.append({"underlying": symbol, "adjustment": adjustment})
         if missing:

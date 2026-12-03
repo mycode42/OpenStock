@@ -15,6 +15,7 @@ SERVICE_REQUIREMENTS = {
     "smart": SMART, "momentum-paper": MOMENTUM,
     "equity-research": (*EQUITY, "LLM_PROVIDER_KEY"),
     "llm-driven": (*EQUITY, "LLM_PROVIDER_KEY"), "llm-digest": (*EQUITY, "LLM_PROVIDER_KEY"),
+    "alpaca-equity-history-backfill": ("ALPACA_MANUAL_API_KEY", "ALPACA_MANUAL_API_SECRET"),
     "theta-pipeline": ("THETA_DATA_API_KEY",), "rotate-logs": (),
 }
 

@@ -13,11 +13,11 @@ From the repository root, install Node dependencies and start the production app
     npm ci
     npm start
 
-On a fresh setup, the first `npm start` creates a private root `.env` if needed and exits when the manual Alpaca credentials are missing. Add the Dashboard's paper key and secret, then run `npm start` again. That start launches the website and sets up Algo Trader: it installs Poetry if needed, creates the Python environment, installs dependencies, renders OS-native definitions, and activates supported services and core timers. Existing `.env` files are preserved. CI installs and tests the Python and Node projects, but does not launch persistent services.
+On a fresh setup, the first `npm start` creates a private root `.env` if needed and exits when the manual Alpaca credentials are missing. Add the Dashboard's paper key and secret, then run `npm start` again. That start launches the website, initializes the empty coordinator database, and sets up Algo Trader. It also starts an idempotent Alpaca daily-bar backfill using the Dashboard account's read-only data credentials. Existing `.env` files are preserved. CI does not launch persistent services.
 
-On Linux, setup installs user-level systemd units and starts the Equity and Options daemons plus Smart, Momentum paper, health, options-history, and log-rotation timers. On macOS it renders and bootstraps three LaunchAgents: Equity, Options, and the Eastern-time scheduler. Strategy daemons wait safely for their paper credentials, and account-dependent timer jobs are skipped until those credentials are available.
+On Linux, setup installs user-level systemd units and starts the Equity and Options daemons plus Smart, Momentum paper, health, options-history, Alpaca history-backfill, and log-rotation timers. On macOS it renders and bootstraps three LaunchAgents: Equity, Options, and the Eastern-time scheduler. Strategy daemons wait safely for their paper credentials, and account-dependent timer jobs are skipped until those credentials are available.
 
-Configure any strategy-specific paper credentials in `.env` before startup so the services can use them. Optional LLM/report timers and ThetaData remain disabled unless explicitly enabled. If Algo setup fails, the website stays available; resolve the setup error and rerun `npm start`.
+Configure separate Equity, Smart, and Momentum paper-account credentials in `.env` before startup so those services can connect. Equity and Options share an account; Smart and Momentum use their own accounts. Optional LLM timers remain disabled. ThetaData is optional and can be configured from the Research page. If Algo setup fails, the website stays available; resolve the setup error and rerun `npm start`.
 
 To run only the website, use OPENSTOCK_SKIP_ALGO_SETUP=1 npm start. For Demo mode, use npm run demo; Demo does not install or start production services.
 

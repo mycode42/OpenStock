@@ -71,6 +71,12 @@ poetry --version | grep -Eq 'version 2\.' || {
 poetry env use "$PYTHON_BIN"
 poetry install --with ai,ml,research --no-interaction --no-ansi
 
+# Create the coordinator's empty paper state before the dashboard reads it.
+# This lets a new install explain missing account credentials instead of
+# failing on a database path that has not been created by the first scan yet.
+poetry run python -c "from portfolio.state_store import AlgoStateStore; from runtime.paths import DATA_DIR; AlgoStateStore(DATA_DIR / 'algo_state.sqlite3').load()"
+echo "Algo coordinator state database is ready."
+
 # The research cycles import these at run time; fail here, not in the middle of a night's run.
 if ! poetry run python -c "import lightgbm, numpy, sklearn, pandas" 2>/dev/null; then
     echo "error: the Poetry environment is missing research dependencies (lightgbm, numpy, scikit-learn, pandas)." >&2
@@ -83,7 +89,7 @@ case "$(uname -s)" in
         poetry run python scripts/install_units.py
         systemctl --user daemon-reload
         systemctl --user enable equity.service options.service
-        systemctl --user enable smart.timer momentum-paper.timer health.timer options-history-capture.timer rotate-logs.timer
+        systemctl --user enable smart.timer momentum-paper.timer health.timer options-history-capture.timer alpaca-equity-history-backfill.timer rotate-logs.timer
         for unit in equity.service options.service; do
             if systemctl --user is-active --quiet "$unit"; then
                 systemctl --user restart "$unit"
@@ -92,6 +98,8 @@ case "$(uname -s)" in
             fi
         done
         systemctl --user start smart.timer momentum-paper.timer health.timer options-history-capture.timer rotate-logs.timer
+        systemctl --user start alpaca-equity-history-backfill.timer
+        systemctl --user start --no-block alpaca-equity-history-backfill.service
         echo "Algo Trader daemons and core timers are active. Account jobs wait safely for their paper credentials."
         ;;
     Darwin)

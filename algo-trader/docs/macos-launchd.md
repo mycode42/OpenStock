@@ -4,21 +4,19 @@ The Algo Trader supports macOS through user LaunchAgents. It does not install pr
 
 ## Install and start
 
-From algo-trader/, install dependencies and render the agents:
+From the OpenStock repository root, run the normal setup:
 
-    ./scripts/setup.sh
+    npm start
 
-This writes com.openstock.algo.equity.plist, com.openstock.algo.options.plist, and com.openstock.algo.scheduler.plist under ~/Library/LaunchAgents. It does not load them, start any service, or create .env. Review the root OpenStock .env first and keep broker endpoints on paper. Then load each agent:
+After the Dashboard paper credentials are in `.env`, `npm start` installs Algo Trader dependencies, initializes the coordinator database, writes the three LaunchAgents under `~/Library/LaunchAgents`, and loads or restarts Equity, Options, and the scheduler. The Equity and Options agents wait safely until their separate `ALPACA_EQUITY_*` paper-account credentials are configured. Smart and Momentum use their own paper-account credentials. Keep strategy endpoints on paper.
 
-    launchctl bootstrap gui/$(id -u) "$HOME/Library/LaunchAgents/com.openstock.algo.equity.plist"
-    launchctl bootstrap gui/$(id -u) "$HOME/Library/LaunchAgents/com.openstock.algo.options.plist"
-    launchctl bootstrap gui/$(id -u) "$HOME/Library/LaunchAgents/com.openstock.algo.scheduler.plist"
+The scheduler starts the read-only Alpaca daily-bar backfill when the Dashboard credentials are available, then refreshes it on weekdays after market close. It reloads account credentials from `.env` while running. If setup was skipped with `OPENSTOCK_SKIP_ALGO_SETUP=1`, run `algo-trader/scripts/setup.sh` from the repository root to install and start the agents.
 
 The equity and options daemons are long-running. Scheduled jobs are dispatched by the scheduler agent from the existing ops/systemd/*.timer and matching service templates. The scheduler uses America/New_York, independent of the Mac's configured time zone. Native launchd calendar intervals use the host-local time zone, which is why the timers are evaluated by this single scheduler rather than translated directly into local-time plist schedules.
 
 ## Default and optional jobs
 
-By default, the scheduler includes health checks, Smart and Momentum paper strategy jobs, options history capture, and log rotation. These scheduled strategy jobs can submit orders to their configured paper accounts. The optional equity-research, llm-driven, and llm-digest jobs are disabled by default; enable them by setting OPENSTOCK_ENABLE_LLM_TIMERS=1 in the root .env, then restart the scheduler agent. They may call a paid model provider and research/digest reports can send Telegram messages. ThetaData remains opt-in with OPENSTOCK_ENABLE_THETA_TIMER=1 and requires a current subscription. Do not enable a timer group unless its keys, endpoint, account, and cost implications are understood.
+By default, the scheduler includes health checks, Smart and Momentum paper strategy jobs, options history capture, an Alpaca daily-bar history backfill, and log rotation. The backfill reads market data with the Dashboard account credentials and does not place orders. Strategy jobs can submit orders to their configured paper accounts. Optional LLM jobs remain disabled by default. ThetaData is optional and can be enabled from the Research page with a current subscription.
 
 After changing .env, code, or timer definitions, regenerate agents with ./scripts/setup.sh if the interpreter or checkout path changed, then reload the affected agent:
 
@@ -30,7 +28,7 @@ After changing .env, code, or timer definitions, regenerate agents with ./script
     launchctl print gui/$(id -u)/com.openstock.algo.equity
     launchctl print gui/$(id -u)/com.openstock.algo.options
     launchctl print gui/$(id -u)/com.openstock.algo.scheduler
-    tail -f data/algo/logs/equity.log data/algo/logs/options.log data/algo/logs/launchd-scheduler.log
+    tail -f algo-trader/data/algo/logs/equity.log algo-trader/data/algo/logs/options.log algo-trader/data/algo/logs/launchd-scheduler.log algo-trader/data/algo/logs/alpaca-equity-history-backfill.log
 
 Stop an individual agent with launchctl bootout gui/$(id -u)/com.openstock.algo.NAME. Stop all three (equity, options, scheduler) to disable the Algo Trader. Scheduled job logs are in data/algo/logs/; one-shot jobs do not run concurrently with another instance of themselves.
 

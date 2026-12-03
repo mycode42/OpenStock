@@ -3,7 +3,7 @@ import { renderAccountLoading, renderAccountPage } from './algo-trader/account-v
 import { renderResearchPage } from './algo-trader/research-view.js?v=3.5.3&research-control=3&loading-mark=1&combined-equity-options=1';
 import { renderSmartResearchPage } from './algo-trader/smart-research-view.js?candidate=4&smart-cash=1';
 import { mountResearchLab } from './algo-trader/research-lab.js?v=3.5.3&equity-runs=30';
-import { mountDataStatus } from './algo-trader/data-status.js?v=3.5.3&demo-samples=3';
+import { mountDataStatus } from './algo-trader/data-status.js?v=3.5.3&demo-samples=3&theta-key=1';
 import { renderMomentumPage } from './algo-trader/momentum-view.js?v=3.5.3&momentum=4&life-pl=1&loading-mark=1&page-skeleton=1';
 import { shimmerLine } from './skeletons.js?shimmer=1';
 

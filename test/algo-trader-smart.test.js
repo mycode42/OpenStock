@@ -48,7 +48,9 @@ test('with no state and no snapshots the Smart payload is empty but valid', asyn
   assert.equal(payload.account_type, 'smart');
   assert.equal(payload.account.mode, 'paper');
   assert.equal(payload.account.entries_paused, true);
-  assert.ok(payload.account.entry_pause_reasons.includes('No Smart paper account is configured'));
+  assert.ok(payload.account.entry_pause_reasons.includes(
+    'Add ALPACA_SMART_API_KEY, ALPACA_SMART_API_SECRET, ALPACA_SMART_ACCOUNT_ID to .env to connect the Smart paper account',
+  ));
   assert.ok(payload.account.entry_pause_reasons.includes('Waiting for the first completed Smart 5-minute scan'));
   assert.deepEqual(payload.account.active_strategies, ['smart']);
   assert.equal(payload.account.universe_count, 2);

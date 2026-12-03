@@ -77,6 +77,7 @@ async function buildMomentumPayload({ root, env = process.env, fetchImpl = fetch
     const bookDir = path.join(root, 'data', 'research', 'momentum-paper');
     const key = (env.ALPACA_MOMENTUM_API_KEY || '').trim();
     const secret = (env.ALPACA_MOMENTUM_API_SECRET || '').trim();
+    const accountId = (env.ALPACA_MOMENTUM_ACCOUNT_ID || '').trim();
     const state = await readJsonFile(path.join(bookDir, 'state.json'), {});
     const decisions = await readDecisions(path.join(bookDir, 'decisions.jsonl'));
     const latestQuarter = decisions.length ? decisions[decisions.length - 1].quarter : null;
@@ -88,7 +89,14 @@ async function buildMomentumPayload({ root, env = process.env, fetchImpl = fetch
     const base = { generated_at: now.toISOString(), account: 'momentum', last_rebalance: state.last_rebalance || null,
         last_quarter: state.last_quarter || null, quarter_orders: decisions.filter(item => item.quarter === latestQuarter).length,
         basket, latest_quarter: latestQuarter };
-    if (!key || !secret) return { ...base, available: false, reason: 'Momentum paper account keys are not set' };
+    if (!key || !secret || !accountId) {
+        const missing = [
+            !key && 'ALPACA_MOMENTUM_API_KEY',
+            !secret && 'ALPACA_MOMENTUM_API_SECRET',
+            !accountId && 'ALPACA_MOMENTUM_ACCOUNT_ID',
+        ].filter(Boolean);
+        return { ...base, available: false, reason: `Add ${missing.join(', ')} to .env to connect the Momentum paper account` };
+    }
     const configured = (env.ALPACA_MOMENTUM_BASE_URL || '').trim().replace(/\/$/, '') || PAPER_BASE;
     if (configured !== PAPER_BASE && env.ALPACA_ALLOW_LIVE !== '1') {
         return { ...base, available: false, reason: 'Momentum account URL is not the paper endpoint' };

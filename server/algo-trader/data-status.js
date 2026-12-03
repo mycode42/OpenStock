@@ -1,6 +1,6 @@
 'use strict';
 
-// Read-only status for the scheduled data jobs: the ThetaData history pipeline and the cron logs.
+// Read-only status for the scheduled history jobs and their logs.
 // Nothing here starts a job, calls a broker, or returns a secret. The key is reported only as present or absent.
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -61,12 +61,12 @@ async function thetaStatus(root, envValues) {
     };
 }
 
-// Parse KEY=value lines from .env without keeping the values beyond the two keys we need.
+// Parse only status-relevant variables from .env; never return the secret values.
 function envKeysPresent(text) {
     const values = {};
     for (const line of String(text).split(/\r?\n/)) {
-        const match = /^\s*(THETA_DATA_API_KEY|THETADATA_API_KEY)\s*=\s*(.*)$/.exec(line);
-        if (match) values[match[1]] = match[2].replace(/^["']|["']$/g, '').trim();
+        const match = /^\s*(THETA_DATA_API_KEY|THETADATA_API_KEY|ALPACA_MANUAL_API_KEY|ALPACA_MANUAL_API_SECRET)\s*=\s*(.*)$/.exec(line);
+        if (match) values[match[1]] = Boolean(match[2].replace(/^["']|["']$/g, '').trim());
     }
     return values;
 }
@@ -117,13 +117,23 @@ async function logStatus(logDir, { hideThetaLogs = false } = {}) {
     return rows;
 }
 
-async function buildDataStatus({ root, envPath, now = new Date() }) {
+async function buildDataStatus({ root, envPath, now = new Date(), env = process.env }) {
     const envValues = await readEnvValues(envPath);
+    for (const name of ['THETA_DATA_API_KEY', 'THETADATA_API_KEY', 'ALPACA_MANUAL_API_KEY', 'ALPACA_MANUAL_API_SECRET']) {
+        if (String(env[name] || '').trim()) envValues[name] = true;
+    }
     const pipeline = await readJson(path.join(root, 'data', 'options', 'research', 'theta', 'pipeline_status.json'), { optional: true }).catch(() => null);
+    const logs = await logStatus(path.join(root, 'data', 'algo', 'logs'), { hideThetaLogs: pipeline?.phase === 'complete' });
+    const alpacaLog = logs.find(log => log.name === 'alpaca-equity-history-backfill.log');
     return {
         generated_at: now.toISOString(),
         theta: await thetaStatus(root, envValues),
-        logs: await logStatus(path.join(root, 'data', 'algo', 'logs'), { hideThetaLogs: pipeline?.phase === 'complete' }),
+        alpaca_history: {
+            credentials_present: Boolean(envValues.ALPACA_MANUAL_API_KEY && envValues.ALPACA_MANUAL_API_SECRET),
+            last_run_at: alpacaLog?.modified_at || null,
+            last_error: alpacaLog?.last_error || null,
+        },
+        logs,
     };
 }
 

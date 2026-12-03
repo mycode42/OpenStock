@@ -363,13 +363,33 @@ test('equity payload reports entries paused while the market is closed, even if 
     entries_paused: false, entry_pause_reasons: [],
   });
 
-  const handlers = routeHandlers(root);
+  const handlers = routeHandlers(root, {}, {
+    ALPACA_EQUITY_API_KEY: 'paper-key',
+    ALPACA_EQUITY_API_SECRET: 'paper-secret',
+    ALPACA_EQUITY_ACCOUNT_ID: 'paper-account',
+  });
   const res = response();
   await handlers['GET /api/algo-trader']({ query: { account: 'equity' } }, res);
 
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.account.entries_paused, true);
   assert.deepEqual(res.body.account.entry_pause_reasons, ['Equity market is closed']);
+});
+
+test('equity payload explains which paper account credentials are missing', async t => {
+  const root = await fixture(t);
+  await writeCoordinatorState(root, 'UNKNOWN', {
+    account_id: null, universe: { tickers: [] }, entries_paused: true, entry_pause_reasons: [],
+  });
+
+  const handlers = routeHandlers(root, {}, {});
+  const res = response();
+  await handlers['GET /api/algo-trader']({ query: { account: 'equity' } }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.account.entry_pause_reasons, [
+    'Add ALPACA_EQUITY_API_KEY, ALPACA_EQUITY_API_SECRET, ALPACA_EQUITY_ACCOUNT_ID to .env to connect the Equity paper account',
+  ]);
 });
 
 test('the dashboard has no settings write route; settings change only through the research lab', async t => {

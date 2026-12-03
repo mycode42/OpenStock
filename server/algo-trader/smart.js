@@ -118,13 +118,13 @@ function researchHistory(decisions) {
     })).reverse();
 }
 
-async function buildSmartPayload(root, { includeHistory = true } = {}) {
+async function buildSmartPayload(root, { includeHistory = true, env = process.env } = {}) {
     const dataDir = path.join(root, 'data');
     const state = await readSmartState(dataDir);
     const liveSettings = await readSmartSettings(root);
     const decisions = Array.isArray(state?.decisions) ? state.decisions.filter(item => item && item.date) : [];
     const latest = decisions[decisions.length - 1] || null;
-    const accountId = String(process.env.ALPACA_SMART_ACCOUNT_ID || '').trim();
+    const accountId = String(env.ALPACA_SMART_ACCOUNT_ID || '').trim();
     const history = accountId ? await readSnapshotHistory(dataDir, accountId, { tradingMode: 'smart' }) : [];
     const coordinatorState = await readCoordinatorState(root).catch(() => ({}));
     const coordinatorMarketStatus = String(coordinatorState?.market_state || '').toUpperCase();
@@ -136,7 +136,9 @@ async function buildSmartPayload(root, { includeHistory = true } = {}) {
     const marketStatus = stateMarketStatus || coordinatorMarketStatus || (state?.market_open === true ? 'REGULAR' : 'CLOSED');
     const marketClosed = marketStatus === 'CLOSED';
     const pauseReasons = [];
-    if (!accountId) pauseReasons.push('No Smart paper account is configured');
+    const missingCredentials = ['ALPACA_SMART_API_KEY', 'ALPACA_SMART_API_SECRET', 'ALPACA_SMART_ACCOUNT_ID']
+        .filter(name => !String(env[name] || '').trim());
+    if (missingCredentials.length) pauseReasons.push(`Add ${missingCredentials.join(', ')} to .env to connect the Smart paper account`);
     if (!latest) pauseReasons.push('Waiting for the first completed Smart 5-minute scan');
     if (marketClosed) pauseReasons.push('Smart extended-hours session is closed');
     const activeSymbol = state?.position?.symbol || (state?.position ? SMART_SETTINGS.universe[0] : null);

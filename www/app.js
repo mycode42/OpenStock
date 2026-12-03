@@ -5,7 +5,7 @@ import { createDashboard } from './modules/dashboard.js?title-cleanup=1&skeleton
 import { createJournal } from './modules/journal.js?trade-pagination=2&title-cleanup=1&alpaca-usd-only=1&equity-periods=1&demo-trade-history=1&daily-right-align=1&equity-geometry=1&journal-loading=1&donation-popup=2';
 import { createDonationPopup } from './modules/donation-popup.js?donation-popup=3';
 import { shimmerLine } from './modules/skeletons.js?shimmer=1';
-import { createAlgoTrader } from './modules/algo-trader.js?v=3.5.3&progressive-history=2&research-control=9&research-lab=3&options-api-guard=1&strategy-scorecard=2&appearance=1&optimizer-table=1&chart-range=1&coordinator-regime=1&research-page=1&demo-mode=1&split-modules=1&momentum-demo=2&life-pl=1&loading-mark=1&smart-pullback=1&smart-research=4&page-skeleton=2&smart-cash=1&smart-positions=3&smart-stock-charts=3&smart-candidates=7&candidate-markers=1&live-setting-review=1&mobile-pair-review=1&growth-curve=1';
+import { createAlgoTrader } from './modules/algo-trader.js?v=3.5.3&progressive-history=2&research-control=9&research-lab=3&options-api-guard=1&strategy-scorecard=2&appearance=1&optimizer-table=1&chart-range=1&coordinator-regime=1&research-page=1&demo-mode=1&split-modules=1&momentum-demo=2&life-pl=1&loading-mark=1&smart-pullback=1&smart-research=4&page-skeleton=2&smart-cash=1&smart-positions=3&smart-stock-charts=3&smart-candidates=7&candidate-markers=1&live-setting-review=1&mobile-pair-review=1&growth-curve=1&theta-history-setup=1';
 import { createSettings } from './modules/settings.js';
 import { createConfig } from './modules/config.js?v=3.5.3&demo-real=3&empty-watchlist=3';
 import { createAlgoUniverse } from './modules/algo-universe.js?cards=1&demo-mode=1&page-skeleton=1';

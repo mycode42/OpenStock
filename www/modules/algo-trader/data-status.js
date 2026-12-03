@@ -18,6 +18,7 @@ let timer = null;
 // The last good render, so a remount or a failed refresh never blanks the panel.
 let lastHtml = '';
 let lastStatus = null;
+let thetaDialog = null;
 // Job names the user has expanded.
 const openLogs = new Set();
 const boundHosts = new WeakSet();
@@ -43,6 +44,9 @@ function thetaBlock(theta) {
     const notice = theta.notify_pending
         ? '<p class="data-status-error">The completion message did not reach Telegram. It will be retried on the next run.</p>'
         : '';
+    const setup = !theta.key_present && theta.phase !== 'complete'
+        ? '<div class="theta-key-setup"><p>Older option history needs an optional ThetaData subscription. Alpaca keeps adding recent history automatically.</p><button type="button" class="btn btn-secondary" data-theta-configure>Add optional ThetaData key</button></div>'
+        : '';
     return `
         <h3>ThetaData history backfill</h3>
         <p>Phase: <strong>${escapeHtml(PHASE_LABELS[theta.phase] || theta.phase)}</strong>${theta.end_date ? ` · archives through ${escapeHtml(theta.end_date)}` : ''} · updated ${stamp(theta.updated_at)}</p>
@@ -55,7 +59,95 @@ function thetaBlock(theta) {
                 <tr><th>THETA_DATA_API_KEY in .env</th><td>${theta.key_present ? 'present' : 'absent'}</td></tr>
             </tbody>
         </table>
-        ${action}${error}${notice}`;
+        ${action}${error}${notice}${setup}`;
+}
+
+function alpacaHistoryBlock(history) {
+    if (!history) return '';
+    const line = !history.credentials_present
+        ? 'Waiting for the Dashboard Alpaca key and secret. Add them to .env to start the read-only history download.'
+        : history.last_error
+            ? `The latest history run needs attention: ${history.last_error}`
+            : history.last_run_at
+                ? `Dashboard keys are ready. Last run ${stamp(history.last_run_at)}; the history refreshes after market close on weekdays.`
+                : 'Dashboard keys are ready. The first history download starts with Algo Trader setup, then refreshes after market close on weekdays.';
+    return `<section class="alpaca-history-status"><h3>Alpaca research history</h3><p>${escapeHtml(line)}</p></section>`;
+}
+
+function dismissThetaDialog() {
+    try { localStorage.setItem('openstock-theta-key-prompt-dismissed', '1'); } catch { /* Storage can be disabled. */ }
+    if (thetaDialog?.open) thetaDialog.close();
+}
+
+function createThetaDialog() {
+    if (thetaDialog?.isConnected) return thetaDialog;
+    thetaDialog = document.createElement('dialog');
+    thetaDialog.className = 'theta-key-dialog';
+    thetaDialog.setAttribute('aria-labelledby', 'theta-key-title');
+    thetaDialog.innerHTML = `
+        <form method="dialog" class="theta-key-dialog-card" data-theta-form>
+            <button type="button" class="theta-key-close" data-theta-dismiss aria-label="Close ThetaData setup">×</button>
+            <p class="theta-key-eyebrow">OPTIONS HISTORY · OPTIONAL</p>
+            <h2 id="theta-key-title">Fill in older options history</h2>
+            <p>ThetaData can add historical option chains for research. An active ThetaData subscription is required. Alpaca will keep capturing recent history without it.</p>
+            <label for="theta-key-input">ThetaData API key</label>
+            <input id="theta-key-input" name="api_key" type="password" autocomplete="off" spellcheck="false" required maxlength="1024">
+            <p class="theta-key-error" role="alert" hidden></p>
+            <div class="theta-key-actions">
+                <button type="button" class="btn btn-secondary" data-theta-dismiss>Maybe later</button>
+                <button type="submit" class="btn btn-primary" data-theta-save>Save and start history</button>
+            </div>
+            <small>The key is saved in your private .env file. This only starts a research history download; it does not change a strategy or place orders.</small>
+        </form>`;
+    document.body.append(thetaDialog);
+    thetaDialog.addEventListener('click', event => {
+        if (event.target === thetaDialog) dismissThetaDialog();
+        if (event.target.closest('[data-theta-dismiss]')) dismissThetaDialog();
+    });
+    thetaDialog.addEventListener('cancel', dismissThetaDialog);
+    thetaDialog.querySelector('[data-theta-form]').addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const input = form.querySelector('[name="api_key"]');
+        const error = form.querySelector('.theta-key-error');
+        const save = form.querySelector('[data-theta-save]');
+        const key = String(input.value || '').trim();
+        if (!key) {
+            error.textContent = 'Enter your ThetaData API key.';
+            error.hidden = false;
+            return;
+        }
+        error.hidden = true;
+        save.disabled = true;
+        save.textContent = 'Saving…';
+        const result = await apiRequest('/algo-trader/research/theta-key', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ api_key: key }),
+        }, message => {
+            error.textContent = message;
+            error.hidden = false;
+        });
+        save.disabled = false;
+        save.textContent = 'Save and start history';
+        if (!result?.saved) return;
+        input.value = '';
+        try { localStorage.setItem('openstock-theta-key-prompt-dismissed', '1'); } catch { /* Storage can be disabled. */ }
+        thetaDialog.close();
+        await load();
+        if (!result.scheduled && host?.isConnected) {
+            host.insertAdjacentHTML('afterbegin', '<p class="theta-key-pending">Key saved. The history job will start when the Algo Trader scheduler is available.</p>');
+        }
+    });
+    return thetaDialog;
+}
+
+function maybePromptTheta(status) {
+    const theta = status?.theta;
+    if (status?.demo_mode || !theta || theta.key_present || theta.phase === 'complete') return;
+    try { if (localStorage.getItem('openstock-theta-key-prompt-dismissed')) return; } catch { /* Storage can be disabled. */ }
+    const dialog = createThetaDialog();
+    if (!dialog.open) dialog.showModal();
 }
 
 function logRow(log, open) {
@@ -88,9 +180,10 @@ function logsBlock(logs, openLogs) {
 export function renderDataStatus(status, openLogs = new Set()) {
     const logs = status.logs || [];
     if (status.demo_mode && !logs.length) return '<p>Scheduled data jobs are not run in demo mode.</p>';
+    const alpaca = alpacaHistoryBlock(status.alpaca_history);
     const theta = status.theta ? thetaBlock(status.theta) : '';
     const sample = status.demo_mode ? '<p class="data-status-log-hint">Sample job logs for the demo.</p>' : '';
-    return `${theta}${sample}${logsBlock(logs, openLogs)}`;
+    return `${alpaca}${theta}${sample}${logsBlock(logs, openLogs)}`;
 }
 
 function paint(status) {
@@ -99,6 +192,7 @@ function paint(status) {
     if (html === lastHtml) return;
     lastHtml = html;
     host.innerHTML = html;
+    host.querySelector('[data-theta-configure]')?.addEventListener('click', () => createThetaDialog().showModal());
 }
 
 async function load() {
@@ -108,6 +202,7 @@ async function load() {
     });
     if (!status || !host?.isConnected) return;
     paint(status);
+    maybePromptTheta(status);
 }
 
 export function mountDataStatus(element) {

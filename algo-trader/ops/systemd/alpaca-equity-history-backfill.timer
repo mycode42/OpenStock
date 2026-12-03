@@ -1,0 +1,10 @@
+# Template: scripts/install_units.py renders {ROOT}. Runs after the market close.
+[Unit]
+Description=Daily Alpaca history backfill (timer)
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 17:00:00 America/New_York
+Unit=alpaca-equity-history-backfill.service
+
+[Install]
+WantedBy=timers.target

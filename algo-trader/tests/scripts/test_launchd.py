@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from scripts.install_launchd import install
-from scripts.launchd_scheduler import due_jobs, parse_oncalendar, parse_timers
+from scripts.launchd_scheduler import due_jobs, parse_oncalendar, parse_timers, ready_jobs
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -62,6 +62,21 @@ def test_scheduled_account_jobs_wait_for_their_paper_account_credentials():
         "ALPACA_SMART_ACCOUNT_ID": "paper-account",
     }
     assert "smart" in {job["name"] for job in due_jobs(jobs, now, env)}
+
+
+def test_startup_history_backfill_runs_when_dashboard_keys_exist_but_theta_stays_optional():
+    jobs = parse_timers(ROOT)
+    pending = {"alpaca-equity-history-backfill", "theta-pipeline"}
+    now = datetime(2026, 12, 3, 11, 0)
+    env = {"ALPACA_MANUAL_API_KEY": "dashboard-key", "ALPACA_MANUAL_API_SECRET": "dashboard-secret"}
+
+    ready = {job["name"] for job in ready_jobs(jobs, now, env, pending)}
+    assert "alpaca-equity-history-backfill" in ready
+    assert "theta-pipeline" not in ready
+
+    env.update({"OPENSTOCK_ENABLE_THETA_TIMER": "1", "THETA_DATA_API_KEY": "theta-key"})
+    ready = {job["name"] for job in ready_jobs(jobs, now, env, pending)}
+    assert {"alpaca-equity-history-backfill", "theta-pipeline"} <= ready
 
 
 def test_installer_writes_user_launchagents_without_credentials(tmp_path):

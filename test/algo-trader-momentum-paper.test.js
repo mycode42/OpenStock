@@ -46,7 +46,10 @@ function writeMomentumSnapshots(root, snapshots) {
     db.close();
 }
 
-const keys = { ALPACA_MOMENTUM_API_KEY: 'k', ALPACA_MOMENTUM_API_SECRET: 's' };
+const keys = {
+    ALPACA_MOMENTUM_API_KEY: 'k', ALPACA_MOMENTUM_API_SECRET: 's',
+    ALPACA_MOMENTUM_ACCOUNT_ID: 'momentum-paper',
+};
 
 test('the momentum view reads the account and the rebalance log, and shows the latest basket', async t => {
     const root = fixture(t);

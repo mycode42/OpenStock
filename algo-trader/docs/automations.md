@@ -10,6 +10,7 @@ Every scheduled Algo job is defined by a systemd timer template in `ops/systemd/
 | `smart` | Every minute in weekday 04:00–08:59, 09:30–09:59, and 10:00–19:59 windows | Evaluates completed five-minute entry bars once; submits paper orders for the Smart sleeve |
 | `momentum-paper` | 10:00 weekdays | Quarterly basket rebalance when due and the market is open; paper account only |
 | `options-history-capture` | 15:45 weekdays | `scripts.options.alpaca_daily_capture`: same-session Alpaca OPRA option-chain capture during the final 15 minutes before the close |
+| `alpaca-equity-history-backfill` | Starts at setup, then 17:00 weekdays | `scripts.options.alpaca_equity_history_backfill`: historical daily bars for options research using the Dashboard account's read-only data credentials |
 | `theta-pipeline` | Every 4 hours (opt-in) | `scripts/options/theta_pipeline.py`: last 20 sessions, then EOD archives for the research universe. Stops calling ThetaData once complete; status shows on the Algo research page. A run still in progress makes the next one wait. |
 | `llm-driven` | 06:30, 09:45, 12:30, 15:30, 18:00 weekdays (opt-in on macOS) | `strategies.llm_driven.ai_runner`: silent run that refreshes the `swing_llm_driven` snapshot, including owned-position reviews. No delivery. |
 | `llm-digest` | 07:45 weekdays (opt-in on macOS) | One briefing from the latest snapshot (`ops/prompts/llm-digest.md`), delivered to Telegram |

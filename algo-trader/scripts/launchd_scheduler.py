@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from runtime.credentials import missing_credentials  # noqa: E402
@@ -31,6 +31,7 @@ from runtime.credentials import missing_credentials  # noqa: E402
 WEEKDAYS = {"Mon": 0, "Tue": 1, "Wed": 2, "Thu": 3, "Fri": 4, "Sat": 5, "Sun": 6}
 ET = ZoneInfo("America/New_York")
 OPTIONAL_LLM = {"equity-research", "llm-driven", "llm-digest"}
+STARTUP_JOBS = {"alpaca-equity-history-backfill", "theta-pipeline"}
 
 
 @dataclass(frozen=True)
@@ -168,6 +169,20 @@ def due_jobs(jobs: list[dict], now: datetime, env: dict[str, str] | None = None)
     ]
 
 
+def ready_jobs(
+    jobs: list[dict], now: datetime, env: dict[str, str], startup_pending: set[str],
+) -> list[dict]:
+    return [
+        job for job in jobs
+        if (
+            job["name"] in startup_pending
+            or any(rule.matches(now) for rule in job["rules"])
+        )
+        and _enabled(job["name"], env)
+        and not missing_credentials(job["name"], env)
+    ]
+
+
 def run(root: Path, env_file: Path) -> int:
     root, env_file = root.resolve(), env_file.resolve()
     data_dir = root / "data" / "algo"
@@ -179,6 +194,7 @@ def run(root: Path, env_file: Path) -> int:
     except BlockingIOError:
         print("another Algo Trader launchd scheduler holds the lock", flush=True)
         return 0
+    original_env_keys = set(os.environ)
     load_dotenv(env_file, override=False)
     jobs = parse_timers(root)
     python = sys.executable
@@ -190,6 +206,19 @@ def run(root: Path, env_file: Path) -> int:
         state = {"slots": {}}
     slots = state.setdefault("slots", {})
     processes: dict[str, subprocess.Popen] = {}
+    startup_pending = set(STARTUP_JOBS)
+    reloadable_keys = {
+        "ALPACA_EQUITY_API_KEY", "ALPACA_EQUITY_API_SECRET", "ALPACA_EQUITY_ACCOUNT_ID",
+        "ALPACA_SMART_API_KEY", "ALPACA_SMART_API_SECRET", "ALPACA_SMART_ACCOUNT_ID",
+        "ALPACA_MOMENTUM_API_KEY", "ALPACA_MOMENTUM_API_SECRET", "ALPACA_MOMENTUM_ACCOUNT_ID",
+        "ALPACA_MANUAL_API_KEY", "ALPACA_MANUAL_API_SECRET",
+        "THETA_DATA_API_KEY", "THETADATA_API_KEY", "OPENSTOCK_ENABLE_THETA_TIMER",
+    }
+    managed_file_values = {
+        name: str(value or "")
+        for name, value in dotenv_values(env_file).items()
+        if name in reloadable_keys and name not in original_env_keys
+    }
     stopping = False
 
     def stop(_signum, _frame):
@@ -203,12 +232,29 @@ def run(root: Path, env_file: Path) -> int:
     signal.signal(signal.SIGINT, stop)
 
     while not stopping:
+        # Credentials can be added from OpenStock while this scheduler is
+        # already running. Refresh only these keys, preserving explicit
+        # LaunchAgent environment overrides.
+        file_values = dotenv_values(env_file)
+        for name in reloadable_keys:
+            if name in original_env_keys:
+                continue
+            if name in file_values:
+                value = str(file_values[name] or "")
+                os.environ[name] = value
+                managed_file_values[name] = value
+            elif name in managed_file_values:
+                if os.environ.get(name) == managed_file_values[name]:
+                    os.environ.pop(name, None)
+                managed_file_values.pop(name, None)
+        env = dict(os.environ)
         now = datetime.now(ET)
         for name, process in list(processes.items()):
             if process.poll() is not None:
                 del processes[name]
         slot = now.strftime("%Y-%m-%dT%H:%M")
-        for job in due_jobs(jobs, now, env):
+        eligible = ready_jobs(jobs, now, env, startup_pending)
+        for job in eligible:
             name = job["name"]
             if slots.get(name) == slot or name in processes:
                 continue
@@ -230,6 +276,7 @@ def run(root: Path, env_file: Path) -> int:
             args = [python, str(root / "scripts" / "launchd_exec.py"), "--env-file", str(env_file), "--commands-json", json.dumps(argv_commands, separators=(",", ":"))]
             try:
                 processes[name] = subprocess.Popen(args, cwd=root, env=env, stdout=out_handle, stderr=err_handle, start_new_session=True)
+                startup_pending.discard(name)
                 print(f"started {name} at {slot} ET", flush=True)
             except OSError as exc:
                 print(f"could not start {name}: {exc}", flush=True)

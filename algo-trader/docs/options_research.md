@@ -157,7 +157,7 @@ ThetaData end-of-day chains (bid/ask and open interest, every listed strike with
 
 The ThetaData subscription is cancelled, so nothing calls ThetaData in normal operation. Theta opening (intraday) history was not kept.
 
-A fresh install can still source its history from ThetaData. It needs an active subscription and `THETA_DATA_API_KEY` in `.env`. Enable the timer with `systemctl --user enable --now theta-pipeline.timer`. The pipeline is `scripts/options/theta_pipeline.py`. It runs the last 20 SPY sessions and then the full EOD archive, and it stops calling ThetaData once the archive is complete.
+A fresh install can still source older history from ThetaData. It needs an active subscription and `THETA_DATA_API_KEY` in `.env`; enter the key from the Research page to enable and start the pipeline. The pipeline is `scripts/options/theta_pipeline.py`. It runs the last 20 SPY sessions and then the full EOD archive, and it stops calling ThetaData once the archive is complete.
 
 ## Daily Alpaca capture
 
@@ -211,12 +211,13 @@ volatility from the trailing 252-session distribution of 20-session realized
 volatility. The per-symbol manifest records these assumptions. Historical
 option EOD marks are daily snapshots, not intraday replay data.
 
-The added research tickers also have an independent Alpaca daily equity-bar
-archive. Run `poetry run python -m scripts.options.alpaca_equity_history_backfill`
-to collect split-adjusted OHLCV bars from each ticker's configured history start
-through the latest completed session. The collector follows Alpaca page tokens
-and writes a compressed per-symbol archive plus a checksum manifest under
-`data/options/research/alpaca/<SYMBOL>/`.
+The added research tickers also have Alpaca daily equity-bar history. A fresh
+install automatically starts the resumable backfill with the Dashboard account's
+read-only Alpaca data credentials; a daily timer fills newer sessions. It
+collects raw and split-adjusted OHLCV bars from each ticker's configured history
+start through the latest completed session and stores them in
+`data/algo_market.sqlite3`. Run `poetry run python -m
+scripts.options.alpaca_equity_history_backfill` to start it manually.
 
 ## Snapshot format
 

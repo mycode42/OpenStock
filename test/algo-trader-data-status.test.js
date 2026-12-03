@@ -68,10 +68,31 @@ test('a missing pipeline reports not started with no logs and no failure', async
     assert.deepEqual(status.logs, []);
 });
 
-test('the env parser reads only the two ThetaData key names', () => {
-    const values = envKeysPresent('THETADATA_API_KEY="abc"\nOTHER=zzz\n  THETA_DATA_API_KEY = def \n');
-    assert.deepEqual(Object.keys(values).sort(), ['THETADATA_API_KEY', 'THETA_DATA_API_KEY']);
-    assert.equal(values.THETADATA_API_KEY, 'abc');
+test('the env parser reports configured history keys without exposing their values', () => {
+    const values = envKeysPresent('THETADATA_API_KEY="abc"\nOTHER=zzz\n  THETA_DATA_API_KEY = def \nALPACA_MANUAL_API_KEY=key\nALPACA_MANUAL_API_SECRET=secret\n');
+    assert.deepEqual(Object.keys(values).sort(), [
+        'ALPACA_MANUAL_API_KEY', 'ALPACA_MANUAL_API_SECRET', 'THETADATA_API_KEY', 'THETA_DATA_API_KEY',
+    ]);
+    assert.deepEqual(values, {
+        THETADATA_API_KEY: true,
+        THETA_DATA_API_KEY: true,
+        ALPACA_MANUAL_API_KEY: true,
+        ALPACA_MANUAL_API_SECRET: true,
+    });
+});
+
+test('the status shows whether Dashboard Alpaca history can start, without returning credentials', async t => {
+    const dashboardKey = 'dashboard-key-value';
+    const dashboardSecret = 'dashboard-secret-value';
+    const { root, envPath } = makeRoot(t, {
+        envLine: `ALPACA_MANUAL_API_KEY=${dashboardKey}\nALPACA_MANUAL_API_SECRET=${dashboardSecret}`,
+    });
+    const status = await buildDataStatus({ root, envPath, now: new Date('2026-10-30T10:05:00-04:00') });
+
+    assert.equal(status.alpaca_history.credentials_present, true);
+    assert.equal(status.alpaca_history.last_run_at, null);
+    assert.equal(JSON.stringify(status).includes(dashboardKey), false);
+    assert.equal(JSON.stringify(status).includes(dashboardSecret), false);
 });
 
 test('job logs are red only for a recent real failure, not for narrative words or empty error fields', async t => {
