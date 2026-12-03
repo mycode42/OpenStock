@@ -37,9 +37,7 @@ class CalendarRule:
     minutes: frozenset[int] | None
 
     def matches(self, when: datetime) -> bool:
-        return ((self.weekdays is None or when.weekday() in self.weekdays)
-                and (self.hours is None or when.hour in self.hours)
-                and (self.minutes is None or when.minute in self.minutes))
+        return (self.weekdays is None or when.weekday() in self.weekdays) and (self.hours is None or when.hour in self.hours) and (self.minutes is None or when.minute in self.minutes)
 
 
 def _values(spec: str, low: int, high: int) -> frozenset[int] | None:
@@ -102,8 +100,7 @@ def parse_timers(root: Path) -> list[dict]:
     timers = []
     for timer_path in sorted(templates.glob("*.timer")):
         timer = read_sections(timer_path)
-        service_name = next((line.split("=", 1)[1] for line in timer.get("Timer", [])
-                             if line.startswith("Unit=")), timer_path.stem + ".service")
+        service_name = next((line.split("=", 1)[1] for line in timer.get("Timer", []) if line.startswith("Unit=")), timer_path.stem + ".service")
         service_path = templates / service_name
         if not service_path.is_file():
             raise ValueError(f"timer {timer_path.name} references missing {service_name}")
@@ -117,8 +114,7 @@ def parse_timers(root: Path) -> list[dict]:
         commands = [line.split("=", 1)[1] for line in service.get("Service", []) if line.startswith("ExecStart=")]
         if not commands:
             raise ValueError(f"service {service_name} has no ExecStart")
-        timers.append({"name": timer_path.stem, "service": service_name, "rules": rules,
-                       "commands": commands, "service_sections": service})
+        timers.append({"name": timer_path.stem, "service": service_name, "rules": rules, "commands": commands, "service_sections": service})
     return timers
 
 
@@ -142,6 +138,7 @@ def _log_paths(job: dict, root: Path) -> tuple[Path, Path, str]:
     section = job["service_sections"].get("Service", [])
     stdout_spec = next((line.split("=", 1)[1] for line in section if line.startswith("StandardOutput=")), "journal")
     stderr_spec = next((line.split("=", 1)[1] for line in section if line.startswith("StandardError=")), stdout_spec)
+
     def path_for(spec: str) -> Path | None:
         if spec == "journal":
             return None
@@ -149,6 +146,7 @@ def _log_paths(job: dict, root: Path) -> tuple[Path, Path, str]:
         if not sep or kind not in {"append", "truncate"}:
             raise ValueError(f"unsupported service output setting: {spec}")
         return Path(value.replace("{ROOT}", str(root)))
+
     out_path, err_path = path_for(stdout_spec), path_for(stderr_spec)
     fallback = root / "data" / "algo" / "logs" / f"{job['name']}.log"
     out_path = out_path or fallback
@@ -159,8 +157,7 @@ def _log_paths(job: dict, root: Path) -> tuple[Path, Path, str]:
 
 def due_jobs(jobs: list[dict], now: datetime, env: dict[str, str] | None = None) -> list[dict]:
     env = env or {}
-    return [job for job in jobs if _enabled(job["name"], env)
-            and any(rule.matches(now) for rule in job["rules"])]
+    return [job for job in jobs if _enabled(job["name"], env) and any(rule.matches(now) for rule in job["rules"])]
 
 
 def run(root: Path, env_file: Path) -> int:
@@ -222,11 +219,9 @@ def run(root: Path, env_file: Path) -> int:
             stderr_path.parent.mkdir(parents=True, exist_ok=True)
             out_handle = stdout_path.open(mode, encoding="utf-8")
             err_handle = out_handle if stderr_path == stdout_path else stderr_path.open("a", encoding="utf-8")
-            args = [python, str(root / "scripts" / "launchd_exec.py"), "--env-file", str(env_file),
-                    "--commands-json", json.dumps(argv_commands, separators=(",", ":"))]
+            args = [python, str(root / "scripts" / "launchd_exec.py"), "--env-file", str(env_file), "--commands-json", json.dumps(argv_commands, separators=(",", ":"))]
             try:
-                processes[name] = subprocess.Popen(args, cwd=root, env=env, stdout=out_handle,
-                                                   stderr=err_handle, start_new_session=True)
+                processes[name] = subprocess.Popen(args, cwd=root, env=env, stdout=out_handle, stderr=err_handle, start_new_session=True)
                 print(f"started {name} at {slot} ET", flush=True)
             except OSError as exc:
                 print(f"could not start {name}: {exc}", flush=True)

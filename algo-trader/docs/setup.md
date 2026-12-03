@@ -9,7 +9,7 @@ Python 3.12, Poetry 2.x, and a C/C++ compiler toolchain to build the optional Cy
 ## One command
 
 ```sh
-scripts/setup.sh                           # poetry install and the user systemd units
+scripts/setup.sh                           # install Python dependencies and render OS-native user services
 ```
 
 The setup script installs Python dependencies and renders user-level service definitions without root. On Linux it writes systemd units to `~/.config/systemd/user`; on macOS it writes three LaunchAgents to `~/Library/LaunchAgents` (the two daemons and one timezone-aware timer scheduler). It does not start services or create `.env`. Review `.env` and the service commands before enabling anything. See [Operations](operations.md), [macOS launchd](macos-launchd.md), and [Scheduled automations](automations.md).

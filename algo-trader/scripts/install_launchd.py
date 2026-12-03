@@ -8,7 +8,6 @@ single scheduler agent, keeping Linux and macOS job definitions aligned.
 from __future__ import annotations
 
 import json
-import os
 import plistlib
 import sys
 from pathlib import Path
@@ -16,8 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = {
     "equity": ["-m", "portfolio.daemon", "--mode", "algo"],
-    "options": ["-m", "options.daemon", "--submit", "--interval-seconds", "900",
-                "--opening-delay-minutes", "10", "--entry-cutoff-minutes", "15"],
+    "options": ["-m", "options.daemon", "--submit", "--interval-seconds", "900", "--opening-delay-minutes", "10", "--entry-cutoff-minutes", "15"],
 }
 
 
@@ -52,15 +50,17 @@ def install(target: Path | None = None, root: Path | None = None, python: str | 
     env_file = root.parent / ".env"
     log_dir = root / "data" / "algo" / "logs"
     target.mkdir(parents=True, exist_ok=True)
+    log_dir.mkdir(parents=True, exist_ok=True)
+    for log_name in ("equity.log", "options.log", "launchd-scheduler.log"):
+        log_path = log_dir / log_name
+        log_path.touch(mode=0o600, exist_ok=True)
+        log_path.chmod(0o600)
     agents: dict[str, dict] = {}
     for name, command in AGENTS.items():
-        args = [python, str(root / "scripts" / "launchd_exec.py"), "--env-file", str(env_file),
-                "--commands-json", json.dumps([command], separators=(",", ":"))]
+        args = [python, str(root / "scripts" / "launchd_exec.py"), "--env-file", str(env_file), "--commands-json", json.dumps([command], separators=(",", ":"))]
         agents[name] = _plist(f"com.openstock.algo.{name}", args, root, log_dir / f"{name}.log", keep_alive=True)
-    scheduler_args = [python, str(root / "scripts" / "launchd_scheduler.py"), "--root", str(root),
-                      "--env-file", str(env_file)]
-    agents["scheduler"] = _plist("com.openstock.algo.scheduler", scheduler_args, root,
-                                 log_dir / "launchd-scheduler.log", keep_alive=True)
+    scheduler_args = [python, str(root / "scripts" / "launchd_scheduler.py"), "--root", str(root), "--env-file", str(env_file)]
+    agents["scheduler"] = _plist("com.openstock.algo.scheduler", scheduler_args, root, log_dir / "launchd-scheduler.log", keep_alive=True)
 
     written = []
     for name, content in agents.items():

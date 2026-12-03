@@ -5,9 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
-import signal
 import time
 from pathlib import Path
 
@@ -20,10 +20,7 @@ def main() -> int:
     parser.add_argument("--commands-json", required=True)
     args = parser.parse_args()
     commands = json.loads(args.commands_json)
-    if not isinstance(commands, list) or not commands or any(
-        not isinstance(command, list) or not command or any(not isinstance(arg, str) for arg in command)
-        for command in commands
-    ):
+    if not isinstance(commands, list) or not commands or any(not isinstance(command, list) or not command or any(not isinstance(arg, str) for arg in command) for command in commands):
         parser.error("commands-json must be a non-empty list of argv arrays")
     load_dotenv(args.env_file, override=False)
     for command in commands:
