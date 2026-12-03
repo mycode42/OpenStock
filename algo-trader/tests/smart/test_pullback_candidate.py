@@ -1,6 +1,8 @@
 """Tests for the isolated Smart pullback research candidate and replay."""
 
 from datetime import datetime, timedelta
+import json
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -64,6 +66,23 @@ def test_confidence_sizing_maps_user_price_examples_and_uses_factor_as_soft_tilt
 def test_add_is_immediately_eligible_when_price_falls_two_percent():
     assert candidate.add_is_eligible(current_price=98.0, last_buy_price=100.0, sessions_since_trade=0)
     assert not candidate.add_is_eligible(current_price=99.0, last_buy_price=100.0, sessions_since_trade=0)
+
+
+def test_add_threshold_reads_the_live_strategy_setting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    settings_path = tmp_path / "strategy-settings.json"
+    settings_path.write_text(json.dumps({
+        "version": 1,
+        "min_add_drop_from_last_buy_pct": 0.25,
+    }), encoding="utf-8")
+    monkeypatch.setenv("SMART_STRATEGY_SETTINGS_PATH", str(settings_path))
+
+    assert candidate.add_is_eligible(current_price=99.7, last_buy_price=100.0)
+    assert not candidate.add_is_eligible(current_price=99.8, last_buy_price=100.0)
+    assert candidate.add_is_eligible(
+        current_price=98.0,
+        last_buy_price=100.0,
+        minimum_drop_pct=candidate.DEFAULT_STRATEGY_SETTINGS["min_add_drop_from_last_buy_pct"],
+    )
 
 
 def test_overnight_caution_multiplier_scales_with_drop_or_elapsed_sessions():

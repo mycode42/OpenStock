@@ -8,7 +8,10 @@ comparison only; the active candidate leaves it disabled.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 import math
+import os
+from pathlib import Path
 
 
 STRATEGY_ID = "smart"
@@ -23,6 +26,7 @@ MIN_CYCLE_DEPLOYMENT = 0.30   # $30k of $100k free cash at the $125 example
 MAX_CYCLE_DEPLOYMENT = 0.90   # preserve 10% cash; $90k of $100k at the $110 example
 
 MIN_ADD_DROP_FROM_LAST_BUY = 0.02
+DEFAULT_STRATEGY_SETTINGS = {"min_add_drop_from_last_buy_pct": MIN_ADD_DROP_FROM_LAST_BUY * 100}
 SESSION_RANGE_LOCATION_MAX = 0.50
 
 SIDEWAYS_PROFIT_PCT = 0.01
@@ -39,6 +43,30 @@ POST_WIN_CAUTION_ENABLED = False
 POST_WIN_MIN_SIZE_FRACTION = 0.50
 POST_WIN_DROP_TO_FULL_SIZE = 0.10
 POST_WIN_SESSIONS_TO_FULL_SIZE = 4
+
+
+def live_strategy_settings(path: Path | str | None = None) -> dict:
+    """Read the narrowly scoped live add threshold, failing closed on bad config."""
+    if path is None:
+        configured = os.environ.get("SMART_STRATEGY_SETTINGS_PATH")
+        if configured:
+            path = Path(configured)
+        else:
+            from runtime.paths import DATA_DIR
+
+            path = DATA_DIR / "smart" / "strategy-settings.json"
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return dict(DEFAULT_STRATEGY_SETTINGS)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Smart strategy settings are unreadable; refusing to evaluate an add") from exc
+    if not isinstance(value, dict) or value.get("version") != 1:
+        raise RuntimeError("Smart add setting is invalid; refusing to evaluate an add")
+    drop = value.get("min_add_drop_from_last_buy_pct")
+    if isinstance(drop, bool) or not isinstance(drop, (int, float)) or not math.isfinite(drop) or not 0.1 <= drop <= 2.0:
+        raise RuntimeError("Smart add setting is invalid; refusing to evaluate an add")
+    return {"min_add_drop_from_last_buy_pct": float(drop)}
 
 
 @dataclass(frozen=True)
@@ -161,12 +189,17 @@ def target_prices(average_entry: float) -> dict[str, float]:
 
 
 def add_is_eligible(*, current_price: float, last_buy_price: float,
-                    sessions_since_trade: int | None = None) -> bool:
-    """Allow an add as soon as price is 2% below the last buy fill.
+                    sessions_since_trade: int | None = None,
+                    minimum_drop_pct: float | None = None) -> bool:
+    """Allow an add once price reaches the configured drop from its last fill.
 
     ``sessions_since_trade`` is accepted for old research callers, but no longer
     gates the active Smart candidate.
     """
     if not all(math.isfinite(value) and value > 0 for value in (current_price, last_buy_price)):
         return False
-    return current_price <= last_buy_price * (1.0 - MIN_ADD_DROP_FROM_LAST_BUY)
+    configured_drop = live_strategy_settings()["min_add_drop_from_last_buy_pct"] if minimum_drop_pct is None else minimum_drop_pct
+    if isinstance(configured_drop, bool) or not isinstance(configured_drop, (int, float)) or not math.isfinite(configured_drop) or not 0.1 <= configured_drop <= 2.0:
+        raise ValueError("minimum_drop_pct must be between 0.1 and 2.0")
+    minimum_drop = configured_drop / 100.0
+    return current_price <= last_buy_price * (1.0 - minimum_drop)

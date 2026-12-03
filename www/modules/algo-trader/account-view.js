@@ -111,7 +111,8 @@ function planResultLabel(status) {
     return 'UNVERIFIED';
 }
 
-function researchProposalTitle(proposal) {
+function researchProposalTitle(proposal, liveProposal) {
+    if (liveProposal) return 'Try a smaller add dip';
     const labels = {
         'Test an entry threshold adjustment': 'Try a small entry tweak',
         'Review the entry pattern': 'Take another look at this entry',
@@ -126,6 +127,7 @@ function researchProposalTitle(proposal) {
 }
 
 function researchProposalCopy(result) {
+    if (result?.execution_analysis?.proposal) return result.execution_analysis.proposal.summary;
     const proposal = result?.proposal || {};
     const entryStatus = result?.entry?.evaluation?.status;
     const exitStatus = result?.exit?.evaluation?.status;
@@ -151,7 +153,61 @@ function researchProposalCopy(result) {
     return 'No change suggested from this pair.';
 }
 
-function renderPlanCheckResult(result) {
+function renderSmartGrowthAdjustment(comparison) {
+    if (!comparison?.research_only || !Array.isArray(comparison.scenarios) || !comparison.scenarios.length) return '';
+    const assumptions = comparison.assumptions || {};
+    const liveRule = comparison.current_rule || {};
+    const outcomes = comparison.scenarios.map(scenario => `<article class="smart-growth-scenario">
+        <span>${escapeHtml(String(scenario.elapsed_sessions))} ${scenario.elapsed_sessions === 1 ? 'session' : 'sessions'}</span>
+        <strong>Path ${escapeHtml(money(scenario.expected_price))}</strong>
+        <small>${escapeHtml(Number(scenario.growth_shortfall_pct).toFixed(2))}% below path</small>
+        <small>Candidate buy level ≤${escapeHtml(money(scenario.candidate_trigger_price))}</small>
+        <b class="${scenario.would_qualify ? 'qualifies' : ''}">${scenario.would_qualify ? 'Would qualify' : 'No add'}</b>
+    </article>`).join('');
+    return `<section class="smart-growth-adjustment" aria-label="Growth-adjusted research comparison">
+        <div class="smart-growth-heading"><strong>Growth-adjusted research</strong><span>Research only</span></div>
+        <p>Using a ${escapeHtml(String(assumptions.monthly_growth_target_pct))}% monthly target gives about ${escapeHtml(Number(assumptions.daily_growth_target_pct).toFixed(3))}% per trading session. This compares the marked price with that projected path; the 1–3% daily swings remain separate from the growth estimate.</p>
+        <div class="smart-growth-live-rule">Marked ${escapeHtml(money(comparison.selected_price))} · ${escapeHtml(Number(comparison.actual_pullback_pct).toFixed(2))}% below the ${escapeHtml(money(comparison.last_buy_price))} fill. Current add rule: ${escapeHtml(Number(liveRule.add_drop_from_last_buy_pct).toFixed(2))}% · trigger ${escapeHtml(money(liveRule.trigger_price))} · ${liveRule.would_qualify ? 'qualifies' : 'does not qualify'}</div>
+        <div class="smart-growth-scenarios">${outcomes}</div>
+        <small>Growth candidate: at least ${escapeHtml(Number(assumptions.minimum_growth_shortfall_pct).toFixed(2))}% below the projected path and ${escapeHtml(Number(assumptions.minimum_actual_pullback_pct).toFixed(2))}% below the last fill. It does not change live settings or place orders. ${escapeHtml(comparison.note || '')}</small>
+    </section>`;
+}
+
+function renderLiveStrategyReview(result, applying, applyError, demoMode) {
+    const analysis = result?.execution_analysis;
+    if (!analysis) return '';
+    if (!analysis.available) return `<section class="smart-live-review"><strong>Live Smart check</strong><p>${escapeHtml(analysis.reason || 'Live strategy history is unavailable.')}</p></section>`;
+    const latest = analysis.daemon?.last_processed_bar
+        ? `Latest daemon bar: ${escapeHtml(dateTime(analysis.daemon.last_processed_bar))}.`
+        : 'No daemon bar time is available.';
+    const lastBuy = analysis.order_history?.filter(order => order.side === 'buy').at(-1);
+    const orderNote = lastBuy
+        ? `<small>Latest submitted BUY in daemon history: ${escapeHtml(dateTime(lastBuy.at))} · ${escapeHtml(String(lastBuy.qty ?? '—'))} shares at ${escapeHtml(money(Number(lastBuy.limit_price)))}</small>`
+        : '';
+    const applied = analysis.applied;
+    const proposal = analysis.proposal;
+    const action = applied
+        ? `<p class="smart-live-applied" role="status">Applied to the Smart strategy: ${escapeHtml(Number(applied.previous).toFixed(2))}% → ${escapeHtml(Number(applied.value).toFixed(2))}%. It takes effect on the next daemon check.</p>`
+        : proposal
+            ? `<div class="smart-live-proposal"><strong>Suggested setting · ${escapeHtml(proposal.label)}</strong><p>${escapeHtml(proposal.summary)}</p><small>This changes when Smart may add to an existing SPCX or ANT position. Other entry, quote, cash, reserve, and order checks still apply. No order is placed by applying it.</small>
+                ${demoMode ? '<p class="smart-live-no-change">Live setting changes are unavailable in demo mode.</p>' : `
+                <form class="smart-live-apply-form" data-smart-apply-proposal="${escapeHtml(result.id)}">
+                    <label>Order token<input type="password" name="order_token" autocomplete="off" spellcheck="false" required ${applying ? 'disabled' : ''}></label>
+                    <button type="submit" class="btn btn-primary" ${applying ? 'disabled' : ''}>${applying ? 'Applying…' : `Apply ${Number(proposal.proposed).toFixed(2)}% to Smart`}</button>
+                </form>
+                ${applyError ? `<p class="smart-live-apply-error" role="alert">${escapeHtml(applyError)}</p>` : ''}`}
+            </div>`
+            : `<p class="smart-live-no-change">No live setting change is supported by this pair and the recorded daemon history.</p>`;
+    const heading = proposal
+        ? analysis.daemon?.selected_bar_was_ahead_of_daemon ? 'Would Smart have added?' : 'Why Smart passed on this add'
+        : 'Live Smart check';
+    const scanLabel = analysis.daemon?.selected_bar_scanned
+        ? 'Daemon checked this bar'
+        : analysis.daemon?.selected_bar_was_ahead_of_daemon ? 'Waiting for daemon scan' : 'No exact daemon record';
+    return `<section class="smart-live-review"><div><strong>${heading}</strong><span>${scanLabel}</span></div><p>${escapeHtml(analysis.explanation || 'The stored strategy history does not explain this pair.')}</p><small>${latest}</small>${orderNote}${action}</section>`;
+}
+
+function renderPlanCheckResult(result, applying, applyError, demoMode) {
     if (!result?.entry || !result?.exit) return '';
     const entryEvaluation = result.entry.evaluation || {};
     const exitEvaluation = result.exit.evaluation || {};
@@ -174,18 +230,20 @@ function renderPlanCheckResult(result) {
             <article><strong class="${entryEvaluation.status === 'matched' ? 'matched' : entryEvaluation.status === 'not_matched' ? 'not-matched' : ''}">BUY · ${planResultLabel(entryEvaluation.status)}</strong><span>${escapeHtml(result.entry.symbol)} · ${escapeHtml(dateTime(result.entry.timestamp))} · ${escapeHtml(money(result.entry.price))}</span><p>${escapeHtml(entryEvaluation.reason || 'No entry reason was returned.')}</p>${entryRules ? `<small>${entryRules}</small>` : ''}</article>
             <article><strong class="${exitEvaluation.status === 'matched' ? 'matched' : exitEvaluation.status === 'not_matched' ? 'not-matched' : ''}">SELL · ${planResultLabel(exitEvaluation.status)}</strong><span>${escapeHtml(result.exit.symbol)} · ${escapeHtml(dateTime(result.exit.timestamp))} · ${escapeHtml(money(result.exit.price))}</span><p>${escapeHtml(exitEvaluation.reason || 'No exit reason was returned.')}</p>${sellReturn ? `<small>${sellReturn}</small>` : ''}</article>
         </div>
-        <div class="smart-research-proposal"><strong>Research idea · ${escapeHtml(researchProposalTitle(proposal))}</strong><p>${escapeHtml(researchProposalCopy(result))}</p><small>Just a research check. Live settings stay put; no orders are placed.</small></div>
+        <div class="smart-research-proposal"><strong>Research idea · ${escapeHtml(researchProposalTitle(proposal, result.execution_analysis?.proposal))}</strong><p>${escapeHtml(researchProposalCopy(result))}</p><small>Checking a pair never places an order.</small></div>
+        ${renderSmartGrowthAdjustment(result.execution_analysis?.growth_adjustment)}
+        ${renderLiveStrategyReview(result, applying, applyError, demoMode)}
     </div>`;
 }
 
-function renderSmartResearchPair({ entry = null, exit = null, checking = false, result = null, error = '' } = {}) {
+function renderSmartResearchPair({ entry = null, exit = null, checking = false, result = null, error = '', applying = false, applyError = '', demoMode = false } = {}) {
     const nextStep = !entry ? 'Click a chart point for BUY, then click a later point for SELL.'
         : !exit ? `BUY picked. Now click a later ${entry.symbol} point for SELL.`
             : 'Pair checked. Click another point to start a fresh BUY and SELL pair.';
     const selectedPair = `<div class="smart-research-pair" aria-label="Selected research pair">
         <div><strong>BUY entry</strong><span>${entry ? `${escapeHtml(entry.symbol)} · ${escapeHtml(dateTime(entry.timestamp))} · ${escapeHtml(money(entry.price))}` : 'Select a chart point'}</span></div>
         <div><strong>SELL exit</strong><span>${exit ? `${escapeHtml(exit.symbol)} · ${escapeHtml(dateTime(exit.timestamp))} · ${escapeHtml(money(exit.price))}` : 'Select a later point'}</span></div>
-        ${entry || exit ? `<button type="button" class="smart-research-clear" data-smart-pair-clear ${checking ? 'disabled' : ''}>Clear</button>` : ''}
+        ${entry || exit ? `<button type="button" class="smart-research-clear" data-smart-pair-clear ${checking || applying ? 'disabled' : ''}>Clear</button>` : ''}
     </div>`;
     return `<section class="card algo-panel algo-smart-research-panel" aria-label="Smart research pair check">
         <div class="algo-smart-research-heading"><div><span class="smart-research-eyebrow">RESEARCH</span><h4>Check a pair</h4><p>Click once for BUY, then click a later chart point for SELL. Smart checks the pair right away. Every checked pair is kept for research.</p></div><span>${checking ? 'Checking…' : result ? 'Checked' : 'Ready'}</span></div>
@@ -193,7 +251,7 @@ function renderSmartResearchPair({ entry = null, exit = null, checking = false, 
         ${!checking && !result ? `<p class="smart-research-help">${escapeHtml(nextStep)}</p>` : ''}
         ${checking ? '<p class="smart-research-help" role="status">Checking your pair…</p>' : ''}
         ${error ? `<p class="smart-candidate-error" role="alert">${escapeHtml(error)}</p>` : ''}
-        ${renderPlanCheckResult(result)}
+        ${renderPlanCheckResult(result, applying, applyError, demoMode)}
     </section>`;
 }
 
@@ -328,7 +386,7 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
                 ${isSmart ? renderSmartRules(settings) : ''}
                 <div class="algo-strategy-list"><div><span>Last scan</span><strong>${escapeHtml(dateTime(account.last_scan_at))}</strong></div><div><span>Account mode</span><strong>${demoMode ? 'Simulated demo' : `Alpaca ${isSmart ? 'Smart ' : ''}paper`}</strong></div><div><span>Sharpe ratio</span><strong>${metrics.sharpe_ratio === null ? '—' : metrics.sharpe_ratio.toFixed(2)} <small>${demoMode ? 'sample series' : 'snapshot based'}</small></strong></div></div>
             </article>
-            ${isSmart ? renderSmartResearchPair(smartPair) : ''}
+            ${isSmart ? renderSmartResearchPair({ ...smartPair, demoMode }) : ''}
         </section>
 
         ${isSmart ? '' : renderStrategyPerformance(snapshot.strategy_performance, false, settings, demoMode, { smart: false })}

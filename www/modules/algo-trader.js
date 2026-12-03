@@ -1,5 +1,5 @@
 import { apiRequest } from './api.js';
-import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1&page-skeleton=2&smart-positions=3&smart-stock-charts=3&smart-candidates=8&candidate-markers=1&yfinance-bars=1';
+import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1&page-skeleton=2&smart-positions=3&smart-stock-charts=3&smart-candidates=8&candidate-markers=1&yfinance-bars=1&live-setting-review=1&mobile-pair-review=1&growth-curve=1';
 import { renderResearchPage } from './algo-trader/research-view.js?v=3.5.3&research-control=3&loading-mark=1&combined-equity-options=1';
 import { renderSmartResearchPage } from './algo-trader/smart-research-view.js?candidate=4&smart-cash=1';
 import { mountResearchLab } from './algo-trader/research-lab.js?v=3.5.3&equity-runs=30';
@@ -26,7 +26,7 @@ export function createAlgoTrader({ request, charts }) {
     const smartStockChartCache = new Map();
     const smartStockChartLoadingRanges = new Set();
     let smartStockChartRange = '1M';
-    const smartPair = { entry: null, exit: null, checking: false, result: null, error: '' };
+    const smartPair = { entry: null, exit: null, checking: false, result: null, error: '', applying: false, applyError: '' };
     const hashQuery = new URLSearchParams(window.location.hash.split('?')[1] || '');
     const urlAccount = accountKey(new URLSearchParams(window.location.search).get('account') || hashQuery.get('account'));
     let accountMode = ['equity', 'smart', 'momentum'].includes(urlAccount) ? urlAccount : 'equity';
@@ -289,6 +289,36 @@ export function createAlgoTrader({ request, charts }) {
         if (accountMode === 'smart') render();
     }
 
+    async function applySmartPairProposal(form) {
+        if (!smartPair.result?.id || smartPair.applying || smartPair.checking) return;
+        let token = String(form.querySelector('[name="order_token"]')?.value || '').trim();
+        if (!token) {
+            smartPair.applyError = 'Enter the order token to apply this setting.';
+            render();
+            return;
+        }
+        smartPair.applying = true;
+        smartPair.applyError = '';
+        render();
+        let requestError = '';
+        const payload = await request('/algo-trader/smart-research/apply-proposal', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-OpenStock-Order-Token': token },
+            body: JSON.stringify({ pair_check_id: smartPair.result.id }),
+            signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS),
+        }, message => { requestError = message; });
+        token = '';
+        smartPair.applying = false;
+        if (payload?.result) {
+            smartPair.result = payload.result;
+            smartPair.applyError = '';
+            void loadAccount('smart', { silent: true });
+        } else {
+            smartPair.applyError = requestError || 'The Smart setting could not be applied.';
+        }
+        if (accountMode === 'smart') render();
+    }
+
     function selectSmartPairPoint(detail) {
         if (!detail || smartPair.checking) return;
         const point = { ...detail, chart_range: smartStockChartRange };
@@ -314,11 +344,12 @@ export function createAlgoTrader({ request, charts }) {
     }
 
     function clearSmartPair() {
-        if (smartPair.checking) return;
+        if (smartPair.checking || smartPair.applying) return;
         smartPair.entry = null;
         smartPair.exit = null;
         smartPair.result = null;
         smartPair.error = '';
+        smartPair.applyError = '';
         render();
     }
 
@@ -463,9 +494,15 @@ export function createAlgoTrader({ request, charts }) {
         }
     });
     host?.addEventListener('chartpointselect', event => {
-        if (accountMode !== 'smart' || !event.detail || smartPair.checking) return;
+        if (accountMode !== 'smart' || !event.detail || smartPair.checking || smartPair.applying) return;
         if (!['SPCX', 'ANT'].includes(String(event.detail.symbol || '').toUpperCase())) return;
         selectSmartPairPoint(event.detail);
+    });
+    host?.addEventListener('submit', event => {
+        const form = event.target.closest('form[data-smart-apply-proposal]');
+        if (!form || !host.contains(form)) return;
+        event.preventDefault();
+        void applySmartPairProposal(form);
     });
     researchHost?.addEventListener('click', event => {
         const button = event.target.closest('[data-lab-account-mode]');

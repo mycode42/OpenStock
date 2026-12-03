@@ -1,4 +1,5 @@
 const path = require('node:path');
+const { timingSafeEqual } = require('node:crypto');
 const { readCoordinatorState, readJson, safeObject } = require('../algo-trader/io');
 const { attachEuroAmounts, equityStrategyPerformance, optionsStrategyPerformance } = require('../algo-trader/performance');
 const { loadOptionsSettings, loadSettings } = require('../algo-trader/settings');
@@ -12,6 +13,7 @@ const { buildDataStatus } = require('../algo-trader/data-status');
 const research = require('../algo-trader/research-control');
 const { buildMomentumPayload } = require('../algo-trader/momentum-paper');
 const { listSmartCandidates, createSmartCandidate, checkSmartPair, deleteSmartCandidate } = require('../algo-trader/smart-candidates');
+const { applySmartPairProposal } = require('../algo-trader/smart-pair-analysis');
 
 function mergeOptionsIntoEquity(equityPayload, optionsPayload) {
     const equityPerformance = safeObject(equityPayload.strategy_performance);
@@ -86,7 +88,7 @@ async function readOptionsForEquity(root) {
     }
 }
 
-module.exports = function registerAlgoTraderRoutes({ app, root = require('../../lib/paths').algoTraderRoot(), now = () => new Date() }) {
+module.exports = function registerAlgoTraderRoutes({ app, root = require('../../lib/paths').algoTraderRoot(), now = () => new Date(), env = process.env }) {
     app.get('/api/algo-trader/universe/:symbol/history', async (req, res) => {
         const symbol = String(req.params?.symbol || '').trim().toUpperCase();
         const range = String(req.query?.range || '1d');
@@ -128,6 +130,32 @@ module.exports = function registerAlgoTraderRoutes({ app, root = require('../../
             const status = Number.isInteger(error.statusCode) ? error.statusCode : 503;
             if (status !== 400) console.error(`Smart research pair could not be checked: ${error.message}`);
             res.status(status).json({ error: status === 400 ? error.message : 'Smart research pair could not be checked' });
+        }
+    });
+
+    app.post('/api/algo-trader/smart-research/apply-proposal', async (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        if (app.locals?.demoMode) return res.status(409).json({ error: 'Live Smart settings cannot be changed in demo mode.' });
+        const configuredToken = String(env.OPENSTOCK_ORDER_TOKEN || '').trim();
+        if (!configuredToken) return res.status(403).json({ error: 'The order token is not configured on the server.' });
+        const suppliedHeader = typeof req.get === 'function'
+            ? req.get('X-OpenStock-Order-Token')
+            : req.headers?.['x-openstock-order-token'];
+        const suppliedToken = Buffer.from(String(suppliedHeader || ''));
+        const expectedToken = Buffer.from(configuredToken);
+        if (suppliedToken.length !== expectedToken.length || !timingSafeEqual(suppliedToken, expectedToken)) {
+            return res.status(401).json({ error: 'Invalid order token.' });
+        }
+        const pairCheckId = String(safeObject(req.body).pair_check_id || '').trim();
+        if (!pairCheckId || pairCheckId.length > 100) return res.status(400).json({ error: 'A valid checked pair is required.' });
+        try {
+            const result = await applySmartPairProposal(root, pairCheckId);
+            res.set('Cache-Control', 'no-store');
+            res.json({ result });
+        } catch (error) {
+            const status = Number.isInteger(error.statusCode) ? error.statusCode : 503;
+            if (status >= 500) console.error(`Smart research setting could not be applied: ${error.message}`);
+            res.status(status).json({ error: status >= 500 ? 'The Smart setting could not be applied.' : error.message });
         }
     });
 

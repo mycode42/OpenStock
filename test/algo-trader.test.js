@@ -6,6 +6,8 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const Database = require('better-sqlite3');
 const registerAlgoTraderRoutes = require('../server/routes/algo-trader');
+const { checkSmartPair } = require('../server/algo-trader/smart-candidates');
+const { writeSmartSettings } = require('../server/algo-trader/smart-settings');
 
 const optionsDefaults = {
   enabled: true,
@@ -42,7 +44,7 @@ const optionsDefaults = {
   long_volatility: { max_iv_to_realized_ratio: null },
 };
 
-function routeHandlers(root, locals = {}) {
+function routeHandlers(root, locals = {}, env = process.env) {
   const handlers = {};
   const app = {
     locals,
@@ -51,9 +53,56 @@ function routeHandlers(root, locals = {}) {
     post: (route, handler) => { handlers[`POST ${route}`] = handler; },
     delete: (route, handler) => { handlers[`DELETE ${route}`] = handler; },
   };
-  registerAlgoTraderRoutes({ app, root });
+  registerAlgoTraderRoutes({ app, root, env });
   return handlers;
 }
+
+test('Smart setting application requires the order token and never applies from demo mode', async t => {
+  const root = await fixture(t);
+  const smartData = path.join(root, 'data', 'smart');
+  await fs.mkdir(smartData, { recursive: true });
+  await fs.writeFile(path.join(smartData, 'state.json'), JSON.stringify({
+    last_processed_bar: '2026-12-03T16:00:00Z',
+    position: { symbol: 'SPCX', last_buy_price: 100, last_buy_date: '2026-12-01' },
+    decisions: [],
+  }));
+  const pair = await checkSmartPair(root, {
+    entry: { symbol: 'SPCX', chart_range: '1D', timestamp: '2026-12-03T17:00:00Z', price: 99.7 },
+    exit: { symbol: 'SPCX', chart_range: '1D', timestamp: '2026-12-03T18:00:00Z', price: 101 },
+  }, {
+    candidateEvaluator: async (_root, input) => input.kind === 'entry'
+      ? {
+        status: 'matched', evaluated_bar_at: '2026-12-03T17:00:00Z', evaluated_price: 99.7,
+        parameters: { reference_sessions: 20, entry_drawdown_min_pct: 6.72, entry_drawdown_max_pct: 20.46, session_range_location_max_pct: 50 },
+      }
+      : { status: 'matched', sell_signal: 'sideways_trim', evaluated_price: 101, sell_targets: { sideways_trim: 100.697, full_exit: 104.685 } },
+  });
+  assert.ok(pair.execution_analysis.proposal);
+
+  const env = { OPENSTOCK_ORDER_TOKEN: 'test-order-token' };
+  const handlers = routeHandlers(root, {}, env);
+  const invalid = response();
+  await handlers['POST /api/algo-trader/smart-research/apply-proposal']({
+    body: { pair_check_id: pair.id }, headers: { 'x-openstock-order-token': 'wrong' },
+  }, invalid);
+  assert.equal(invalid.statusCode, 401);
+
+  const applied = response();
+  await handlers['POST /api/algo-trader/smart-research/apply-proposal']({
+    body: { pair_check_id: pair.id },
+    get: name => name.toLowerCase() === 'x-openstock-order-token' ? 'test-order-token' : undefined,
+  }, applied);
+  assert.equal(applied.statusCode, 200);
+  assert.equal(applied.body.result.execution_analysis.applied.value, 0.25);
+  assert.equal(applied.headers['Cache-Control'], 'no-store');
+
+  const demoHandlers = routeHandlers(root, { demoMode: true }, env);
+  const demo = response();
+  await demoHandlers['POST /api/algo-trader/smart-research/apply-proposal']({
+    body: { pair_check_id: pair.id }, get: () => 'test-order-token',
+  }, demo);
+  assert.equal(demo.statusCode, 409);
+});
 
 test('Smart chart candidate API persists research-only annotations without placing orders', async t => {
   const root = await fixture(t);
@@ -204,6 +253,7 @@ test('Smart stock history accepts configured Smart symbols outside the regular u
 
 test('the retired options account key returns the Smart payload', async t => {
   const root = await fixture(t);
+  await writeSmartSettings(root, 0.75);
   await writeCoordinatorState(root, 'REGULAR', {
     last_scan_at: '2026-10-20T20:00:00Z',
     last_scan_status: 'ok',
@@ -224,6 +274,7 @@ test('the retired options account key returns the Smart payload', async t => {
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.account_type, 'smart');
     assert.equal(res.body.account.mode, 'paper');
+    assert.equal(res.body.settings.add_drop_from_last_buy_pct, 0.75);
     assert.deepEqual(res.body.account.active_strategies, ['smart']);
     assert.equal(Object.hasOwn(res.body.account, 'account_id'), false);
   }

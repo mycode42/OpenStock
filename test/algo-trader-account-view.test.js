@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { buildSmartGrowthAdjustment } = require('../server/algo-trader/smart-growth-adjustment');
 
 let renderAccountPage;
 let stockChartPoints;
@@ -78,6 +79,36 @@ test('Smart account checks one selected pair and shows its result without candid
     const equity = renderAccountPage({
         mode: 'equity', snapshot, settings: {}, range: '1D', activityPage: 0, charts, stockCharts,
     }).html;
+    const liveSmart = renderAccountPage({
+        mode: 'smart', snapshot: { ...snapshot, demo_mode: false }, settings: {}, range: '1D', activityPage: 0, charts, stockCharts,
+        smartPair: { result: {
+            id: 'pair-review-id',
+            entry: { symbol: 'SPCX', timestamp: '2026-12-03T19:50:00Z', price: 137.11, evaluation: { status: 'matched', reason: 'BUY matches H20.' } },
+            exit: { symbol: 'SPCX', timestamp: '2026-12-03T23:05:00Z', price: 140.66, evaluation: { status: 'matched', reason: 'SELL matches target.', sell_signal: 'sideways_trim', sell_targets: { sideways_trim: 138.48 } } },
+            proposal: { title: 'Keep the current plan', summary: 'Both points match.' },
+            execution_analysis: {
+                available: true,
+                explanation: 'SPCX BUY matches, but it is only 0.28% below the last fill; Smart requires 2.00%.',
+                daemon: { selected_bar_scanned: false, last_processed_bar: '2026-12-03T17:15:00Z' },
+                order_history: [{ side: 'buy', at: '2026-12-01T19:00:00Z', qty: 224, limit_price: 137.5 }],
+                proposal: { label: 'minimum dip before Smart adds', current: 2, proposed: 0.25, summary: 'Test a 0.25% add dip.' },
+                growth_adjustment: buildSmartGrowthAdjustment({ lastBuyPrice: 137.5, selectedPrice: 137.11, currentAddThresholdPct: 2 }),
+            },
+        } },
+    }).html;
+    const demoLiveSmart = renderAccountPage({
+        mode: 'smart', snapshot, settings: {}, range: '1D', activityPage: 0, charts, stockCharts,
+        smartPair: { result: {
+            id: 'pair-review-id',
+            entry: { symbol: 'SPCX', timestamp: '2026-12-03T19:50:00Z', price: 137.11, evaluation: { status: 'matched' } },
+            exit: { symbol: 'SPCX', timestamp: '2026-12-03T23:05:00Z', price: 140.66, evaluation: { status: 'matched' } },
+            execution_analysis: {
+                available: true,
+                explanation: 'A sample explanation.',
+                proposal: { label: 'minimum dip before Smart adds', current: 2, proposed: 0.25, summary: 'Sample only.' },
+            },
+        } },
+    }).html;
 
     assert.match(smart, /Smart account stock charts/);
     assert.match(smart, /Yahoo Finance · yfinance · through 2026-12-02/);
@@ -104,8 +135,28 @@ test('Smart account checks one selected pair and shows its result without candid
     assert.doesNotMatch(smart, /Use as BUY|Use as SELL|data-smart-pair-kind|data-smart-candidate-save|Save entry|Save exit|candidate-history|smart-candidate-pagination/);
     assert.match(smartUnverified, /Research idea · Let’s get a clearer read/);
     assert.match(smartUnverified, /We couldn’t get a clear read on this pair, so there’s nothing to change yet\./);
-    assert.match(smartUnverified, /Just a research check\. Live settings stay put; no orders are placed\./);
+    assert.match(smartUnverified, /Checking a pair never places an order\./);
     assert.doesNotMatch(smartUnverified, /The paired plan check is unverified, so there is not enough evidence/);
+    assert.match(liveSmart, /BUY · MATCH/);
+    assert.match(liveSmart, /SELL · MATCH/);
+    assert.match(liveSmart, /Research idea · Try a smaller add dip/);
+    assert.match(liveSmart, /Test a 0\.25% add dip/);
+    assert.doesNotMatch(liveSmart, /Both points fit the current plan\. No tweak needed\./);
+    assert.match(liveSmart, /Why Smart passed on this add/);
+    assert.match(liveSmart, /Smart requires 2\.00%/);
+    assert.match(liveSmart, /Latest submitted BUY in daemon history/);
+    assert.match(liveSmart, /Latest daemon bar/);
+    assert.match(liveSmart, /Growth-adjusted research/);
+    assert.match(liveSmart, /0\.455% per trading session/);
+    assert.match(liveSmart, /1\.18% below path/);
+    assert.match(liveSmart, /2 sessions/);
+    assert.match(liveSmart, /Would qualify/);
+    assert.match(liveSmart, /It does not change live settings or place orders/);
+    assert.match(liveSmart, /Suggested setting · minimum dip before Smart adds/);
+    assert.match(liveSmart, /data-smart-apply-proposal="pair-review-id"/);
+    assert.match(liveSmart, /name="order_token"/);
+    assert.doesNotMatch(demoLiveSmart, /data-smart-apply-proposal=/);
+    assert.match(demoLiveSmart, /Live setting changes are unavailable in demo mode/);
     assert.match(smart, /data-stock-range="1D" aria-pressed="false">1D/);
     assert.match(smart, /data-stock-range="1W" aria-pressed="true">1W/);
     assert.match(smart, /data-stock-range="1M" aria-pressed="false">1M/);

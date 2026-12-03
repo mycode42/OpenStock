@@ -280,6 +280,7 @@ def replay(
                 if not candidate.add_is_eligible(
                     current_price=close,
                     last_buy_price=position["last_buy_price"],
+                    minimum_drop_pct=candidate.DEFAULT_STRATEGY_SETTINGS["min_add_drop_from_last_buy_pct"],
                 ) or sessions_since_trade <= 1:
                     continue
                 cycle_start_cash = position["cycle_start_free_cash"]

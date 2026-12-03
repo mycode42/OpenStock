@@ -6,6 +6,7 @@ const { runPythonJson } = require('./io');
 const { fetchSmartResearchCandidateBars } = require('./universe');
 const { algoTraderRoot } = require('../../lib/paths');
 const demoSmartStocks = require('../demo-smart-stocks');
+const { analyzeSmartPair } = require('./smart-pair-analysis');
 
 const PYTHON_EVALUATOR = [
     'import json, os',
@@ -168,6 +169,7 @@ async function evaluate(root, input, { demoMode = false } = {}) {
         try {
             return await runPythonJson(algoTraderRoot(), PYTHON_EVALUATOR, {
                 SMART_RESEARCH_CANDIDATE_INPUT: JSON.stringify({ ...input, ...bars }),
+                SMART_STRATEGY_SETTINGS_PATH: path.join(root, 'data', 'smart', 'strategy-settings.json'),
             });
         } catch (error) {
             return {
@@ -183,6 +185,7 @@ async function evaluate(root, input, { demoMode = false } = {}) {
         const bars = await fetchSmartResearchCandidateBars(root, input.symbol, input.timestamp);
         return await runPythonJson(root, PYTHON_EVALUATOR, {
             SMART_RESEARCH_CANDIDATE_INPUT: JSON.stringify({ ...input, ...bars }),
+            SMART_STRATEGY_SETTINGS_PATH: path.join(root, 'data', 'smart', 'strategy-settings.json'),
         });
     } catch (error) {
         return {
@@ -225,6 +228,7 @@ async function checkSmartPair(root, rawPair, { demoMode = false, candidateEvalua
         exit,
         proposal: buildPlanProposal(entry, exit),
     };
+    result.execution_analysis = await analyzeSmartPair(root, result, { demoMode });
     await persistSmartPairCheck(root, result, { demoMode });
     return result;
 }

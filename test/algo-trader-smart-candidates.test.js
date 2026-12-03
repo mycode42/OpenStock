@@ -5,6 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const Database = require('better-sqlite3');
 const { createSmartCandidate, checkSmartPair, listSmartCandidates, deleteSmartCandidate } = require('../server/algo-trader/smart-candidates');
+const { applySmartPairProposal } = require('../server/algo-trader/smart-pair-analysis');
+const { readSmartSettings } = require('../server/algo-trader/smart-settings');
 
 test('Smart chart candidates are saved as research-only records in demo storage', async t => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openstock-smart-candidates-'));
@@ -26,6 +28,27 @@ test('Smart chart candidates are saved as research-only records in demo storage'
     assert.deepEqual(await listSmartCandidates(root), []);
     assert.deepEqual(await deleteSmartCandidate(root, candidate.id, { demoMode: true }), [candidate.id]);
     assert.deepEqual(await listSmartCandidates(root, { demoMode: true }), []);
+});
+
+test('demo chart checks use Yahoo Finance bars and the active Smart settings', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openstock-smart-candidates-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const liveSettingsPath = path.join(root, 'data', 'smart', 'strategy-settings.json');
+    const demoSettingsPath = path.join(root, 'data', 'demo', 'smart', 'strategy-settings.json');
+    await fs.mkdir(path.dirname(liveSettingsPath), { recursive: true });
+    await fs.mkdir(path.dirname(demoSettingsPath), { recursive: true });
+    await fs.writeFile(liveSettingsPath, JSON.stringify({ version: 1, min_add_drop_from_last_buy_pct: 1.25 }));
+    await fs.writeFile(demoSettingsPath, JSON.stringify({ version: 0, min_add_drop_from_last_buy_pct: 99 }));
+
+    const candidate = await createSmartCandidate(root, {
+        symbol: 'SPCX', kind: 'entry', chart_range: '1D',
+        timestamp: '2026-12-02T20:55:00Z', price: 139.88,
+    }, { demoMode: true });
+
+    assert.equal(candidate.evaluation.status, 'not_matched');
+    assert.match(candidate.evaluation.reason, /active band/);
+    assert.equal(candidate.evaluation.parameters.add_drop_from_last_buy_pct, 1.25);
+    assert.doesNotMatch(candidate.evaluation.reason, /Yahoo Finance demo bars could not be checked/);
 });
 
 test('Smart chart candidates pair exits to the open entry and preserve the one-cycle plan', async t => {
@@ -146,6 +169,7 @@ test('Smart pair checks evaluate BUY and SELL and store the result outside candi
     assert.equal(result.research_only, true);
     assert.equal(result.entry.evaluation.status, 'not_matched');
     assert.equal(result.exit.evaluation.status, 'matched');
+    assert.equal(result.execution_analysis.available, false);
     assert.equal(result.exit.entry_reference_price, 99.5);
     assert.equal(seenInputs[1].average_entry_price, 99.5);
     assert.equal(result.proposal.live_change, false);
@@ -165,6 +189,104 @@ test('Smart pair checks evaluate BUY and SELL and store the result outside candi
         entry: { symbol: 'SPCX', chart_range: '1D', timestamp: '2026-11-10T14:30:00Z', price: 100 },
         exit: { symbol: 'ANT', chart_range: '1D', timestamp: '2026-11-11T14:30:00Z', price: 10 },
     }, { candidateEvaluator }), error => error.statusCode === 400);
+});
+
+test('a green pair compares with Smart daemon history and can apply its supported add threshold', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openstock-smart-candidates-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const smartData = path.join(root, 'data', 'smart');
+    await fs.mkdir(smartData, { recursive: true });
+    await fs.writeFile(path.join(smartData, 'state.json'), JSON.stringify({
+        last_processed_bar: '2026-12-03T17:15:00Z',
+        position: { symbol: 'SPCX', last_buy_price: 137.5, last_buy_date: '2026-12-01', partial_trim_sold: true },
+        decisions: [
+            {
+                symbol: 'SPCX', timestamp: '2026-12-01T19:05:00Z', bar_timestamp: '2026-12-01T19:00:00Z',
+                reason: 'h20_pullback_entry', submitted: true,
+                order: { side: 'buy', qty: 224, limit_price: 137.5 },
+            },
+            {
+                symbol: 'SPCX', timestamp: '2026-12-03T17:16:00Z', bar_timestamp: '2026-12-03T17:15:00Z',
+                reason: 'position held; no profit target reached', submitted: false,
+            },
+        ],
+    }));
+    const candidateEvaluator = async (_root, input) => input.kind === 'entry'
+        ? {
+            status: 'matched', evaluated_bar_at: '2026-12-03T19:50:00Z', evaluated_price: 137.11,
+            reason: 'Matches the active H20 pullback band and lower-half session-range rule.',
+            parameters: {
+                reference_sessions: 20, entry_drawdown_min_pct: 6.72,
+                entry_drawdown_max_pct: 20.46, session_range_location_max_pct: 50,
+            },
+        }
+        : {
+            status: 'matched', sell_signal: 'sideways_trim', evaluated_price: 140.66,
+            sell_targets: { sideways_trim: 138.48, full_exit: 144.0 },
+            reason: 'Selected bar reaches the active 20% trim target.',
+        };
+    const result = await checkSmartPair(root, {
+        entry: { symbol: 'SPCX', chart_range: '1D', timestamp: '2026-12-03T19:50:00Z', price: 137.11 },
+        exit: { symbol: 'SPCX', chart_range: '1D', timestamp: '2026-12-03T23:05:00Z', price: 140.66 },
+    }, { candidateEvaluator });
+
+    assert.equal(result.entry.evaluation.status, 'matched');
+    assert.equal(result.exit.evaluation.status, 'matched');
+    assert.equal(result.execution_analysis.daemon.selected_bar_scanned, false);
+    assert.equal(result.execution_analysis.daemon.selected_bar_was_ahead_of_daemon, true);
+    assert.equal(result.execution_analysis.position.last_buy_price, 137.5);
+    assert.equal(result.execution_analysis.order_history.at(-1).side, 'buy');
+    assert.equal(result.execution_analysis.growth_adjustment.research_only, true);
+    assert.deepEqual(result.execution_analysis.growth_adjustment.scenarios.map(row => row.elapsed_sessions), [1, 2, 3, 5]);
+    assert.equal(result.execution_analysis.growth_adjustment.scenarios[0].would_qualify, false);
+    assert.equal(result.execution_analysis.growth_adjustment.scenarios[1].would_qualify, true);
+    assert.match(result.execution_analysis.explanation, /requires a 2\.00% dip/);
+    assert.match(result.execution_analysis.explanation, /no daemon decision for this bar yet/);
+    assert.equal(result.execution_analysis.proposal.current, 2);
+    assert.equal(result.execution_analysis.proposal.proposed, 0.25);
+
+    const applied = await applySmartPairProposal(root, result.id);
+    assert.equal(applied.execution_analysis.applied.parameter, 'min_add_drop_from_last_buy_pct');
+    assert.equal(applied.execution_analysis.applied.previous, 2);
+    assert.equal(applied.execution_analysis.applied.value, 0.25);
+    assert.ok(Number.isFinite(Date.parse(applied.execution_analysis.applied.applied_at)));
+    assert.equal((await readSmartSettings(root)).min_add_drop_from_last_buy_pct, 0.25);
+    const database = new Database(path.join(root, 'data', 'algo_market.sqlite3'), { readonly: true });
+    try {
+        const audit = database.prepare('SELECT pair_check_id, previous_value, applied_value FROM smart_research_setting_apply').get();
+        assert.equal(audit.pair_check_id, result.id);
+        assert.equal(audit.previous_value, 2);
+        assert.equal(audit.applied_value, 0.25);
+        assert.equal(JSON.parse(database.prepare('SELECT result_json FROM smart_research_pair_check WHERE id = ?').get(result.id).result_json).execution_analysis.applied.value, 0.25);
+    } finally {
+        database.close();
+    }
+    await assert.rejects(applySmartPairProposal(root, result.id), error => error.statusCode === 409);
+});
+
+test('a different exact daemon blocker prevents an add threshold proposal', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'openstock-smart-candidates-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    await fs.mkdir(path.join(root, 'data', 'smart'), { recursive: true });
+    await fs.writeFile(path.join(root, 'data', 'smart', 'state.json'), JSON.stringify({
+        last_processed_bar: '2026-12-03T19:50:00Z',
+        position: { symbol: 'SPCX', last_buy_price: 137.5, last_buy_date: '2026-12-01' },
+        decisions: [{
+            symbol: 'SPCX', timestamp: '2026-12-03T19:51:00Z', bar_timestamp: '2026-12-03T19:50:00Z',
+            reason: 'an earlier Smart universe order is still open', submitted: false,
+        }],
+    }));
+    const candidateEvaluator = async (_root, input) => input.kind === 'entry'
+        ? { status: 'matched', evaluated_bar_at: '2026-12-03T19:50:00Z', evaluated_price: 137.11 }
+        : { status: 'matched', sell_signal: 'sideways_trim', evaluated_price: 140.66 };
+    const result = await checkSmartPair(root, {
+        entry: { symbol: 'SPCX', chart_range: '1D', timestamp: '2026-12-03T19:50:00Z', price: 137.11 },
+        exit: { symbol: 'SPCX', chart_range: '1D', timestamp: '2026-12-03T23:05:00Z', price: 140.66 },
+    }, { candidateEvaluator });
+
+    assert.equal(result.execution_analysis.daemon.selected_bar_scanned, true);
+    assert.equal(result.execution_analysis.proposal, null);
+    assert.match(result.execution_analysis.explanation, /does not confirm the add-dip rule was the only blocker/);
 });
 
 test('Smart chart candidate input is restricted to the fixed universe and entry/exit kinds', async t => {

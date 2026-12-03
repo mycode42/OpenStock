@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { calculateMetrics, readSnapshotHistory } = require('./equity');
 const { readCoordinatorState, safeObject } = require('./io');
+const { readSmartSettings } = require('./smart-settings');
 const replay = require('../../algo-trader/smart/research/position_replay.json');
 
 const SMART_SETTINGS = Object.freeze({
@@ -120,6 +121,7 @@ function researchHistory(decisions) {
 async function buildSmartPayload(root, { includeHistory = true } = {}) {
     const dataDir = path.join(root, 'data');
     const state = await readSmartState(dataDir);
+    const liveSettings = await readSmartSettings(root);
     const decisions = Array.isArray(state?.decisions) ? state.decisions.filter(item => item && item.date) : [];
     const latest = decisions[decisions.length - 1] || null;
     const accountId = String(process.env.ALPACA_SMART_ACCOUNT_ID || '').trim();
@@ -184,7 +186,7 @@ async function buildSmartPayload(root, { includeHistory = true } = {}) {
         activity: smartActivity(decisions),
         research: { history: researchHistory(decisions.slice(-400)) },
         strategy_research: replay,
-        settings: { ...SMART_SETTINGS, read_only: true },
+        settings: { ...SMART_SETTINGS, add_drop_from_last_buy_pct: liveSettings.min_add_drop_from_last_buy_pct, read_only: true },
         settings_readonly_fields: [...SETTINGS_READONLY_FIELDS],
         account_type: 'smart',
     };

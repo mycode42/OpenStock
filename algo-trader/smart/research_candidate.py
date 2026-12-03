@@ -60,6 +60,7 @@ def _settings_snapshot() -> dict:
         "sideways_trim_fraction_pct": candidate.SIDEWAYS_SELL_FRACTION * 100,
         "full_exit_profit_pct": candidate.FULL_EXIT_PROFIT_PCT * 100,
         "execution_slippage_bps": candidate.EXECUTION_SLIPPAGE_BPS,
+        "add_drop_from_last_buy_pct": candidate.live_strategy_settings()["min_add_drop_from_last_buy_pct"],
     }
 
 
