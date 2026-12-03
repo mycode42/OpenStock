@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync, spawn } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const { configFilePath } = require('../lib/paths');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -40,6 +40,26 @@ function configuredEnvironment(filePath = configFilePath(), env = process.env) {
     const dotenv = require('dotenv');
     const fileValues = dotenv.parse(fs.readFileSync(filePath, 'utf8'));
     return { ...fileValues, ...env };
+}
+
+function runMacAlgoSetupBeforeWeb({ env = process.env, spawnSyncImpl = spawnSync, log = console.log, error = console.error } = {}) {
+    log('Setting up Algo Trader dependencies and macOS services before starting the dashboard...');
+    const result = spawnSyncImpl('/bin/bash', ['algo-trader/scripts/setup.sh'], {
+        cwd: ROOT,
+        env,
+        stdio: 'inherit',
+    });
+    if (result.error) {
+        error('Algo Trader setup could not start: ' + result.error.message);
+        return { ok: false, exitCode: 1 };
+    }
+    if (result.status !== 0) {
+        const code = result.status ?? 1;
+        error(`Algo Trader setup failed (exit ${code}); rerun npm start after resolving the issue.`);
+        return { ok: false, exitCode: code };
+    }
+    log('Algo Trader dependencies and macOS services are ready.');
+    return { ok: true, exitCode: 0 };
 }
 
 function withWslEnvironment(env = process.env) {
@@ -164,11 +184,24 @@ function start() {
         runtimeEnv = withAlgoPython(env);
     }
 
+    const shouldSetupAlgo = shouldStartAlgoSetup(process.env, process.platform);
+    if (shouldSetupAlgo && process.platform === 'darwin') {
+        const setupResult = runMacAlgoSetupBeforeWeb({ env: runtimeEnv });
+        if (!setupResult.ok) {
+            process.exitCode = setupResult.exitCode;
+            return;
+        }
+        // Setup creates the virtual environment. Give the web process its
+        // absolute interpreter so its first account and universe requests can
+        // never race Poetry installing the Python dependencies.
+        runtimeEnv = withAlgoPython(runtimeEnv, process.platform);
+    }
+
     console.log('Starting the OpenStock production web app...');
     const web = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: runtimeEnv, stdio: 'inherit' });
     let setup = null;
     const managedStops = [];
-    if (shouldStartAlgoSetup()) {
+    if (shouldSetupAlgo && process.platform !== 'darwin') {
         console.log('Starting Algo Trader dependency setup alongside the website; services start after setup completes...');
         setup = spawn('/bin/bash', ['algo-trader/scripts/setup.sh'], { cwd: ROOT, env: runtimeEnv, stdio: 'inherit' });
         setup.once('error', error => console.error('Algo Trader setup could not start: ' + error.message));
@@ -183,9 +216,9 @@ function start() {
             else console.error('Algo Trader setup failed (exit ' + code + '); the website will remain available. Rerun npm start after resolving the issue.');
             if (web.exitCode !== null) process.exitCode = web.exitCode ?? code ?? 0;
         });
-    } else if (process.env.OPENSTOCK_SKIP_ALGO_SETUP === '1') {
+    } else if (!shouldSetupAlgo && process.env.OPENSTOCK_SKIP_ALGO_SETUP === '1') {
         console.log('OPENSTOCK_SKIP_ALGO_SETUP=1: starting the web app only.');
-    } else {
+    } else if (!shouldSetupAlgo) {
         console.log('CI detected: starting the web app only; CI installs and tests Algo Trader dependencies separately.');
     }
 
@@ -210,4 +243,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { ensureEnvFile, shouldStartAlgoSetup, wslStartInvocation, withWslEnvironment, withAlgoPython, configuredEnvironment };
+module.exports = { ensureEnvFile, shouldStartAlgoSetup, wslStartInvocation, withWslEnvironment, withAlgoPython, configuredEnvironment, runMacAlgoSetupBeforeWeb };

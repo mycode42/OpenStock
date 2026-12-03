@@ -3,7 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ensureEnvFile, shouldStartAlgoSetup, wslStartInvocation, withWslEnvironment, configuredEnvironment } = require('../scripts/start-production');
+const { ensureEnvFile, shouldStartAlgoSetup, wslStartInvocation, withWslEnvironment, configuredEnvironment, runMacAlgoSetupBeforeWeb } = require('../scripts/start-production');
 
 test('production start provisions Algo Trader only on supported non-CI hosts', () => {
     assert.equal(shouldStartAlgoSetup({}, 'darwin'), true);
@@ -43,11 +43,46 @@ test('production children inherit configured .env values while shell environment
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openstock-configured-env-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const envFile = path.join(dir, '.env');
-    fs.writeFileSync(envFile, 'ALPACA_EQUITY_API_KEY=paper-key\nALGO_PYTHON_BIN="/python/3.12"\nOVERRIDE=file\n');
+    fs.writeFileSync(envFile, 'ALPACA_EQUITY_API_KEY=paper-key\nALPACA_SMART_API_KEY=smart-key\nALGO_PYTHON_BIN="/python/3.12"\nOVERRIDE=file\n');
 
     const env = configuredEnvironment(envFile, { OVERRIDE: 'shell' });
 
     assert.equal(env.ALPACA_EQUITY_API_KEY, 'paper-key');
+    assert.equal(env.ALPACA_SMART_API_KEY, 'smart-key');
     assert.equal(env.ALGO_PYTHON_BIN, '/python/3.12');
     assert.equal(env.OVERRIDE, 'shell');
+});
+
+test('macOS production setup must succeed before the dashboard can start', () => {
+    const events = [];
+    const setupResult = runMacAlgoSetupBeforeWeb({
+        env: { ALPACA_EQUITY_API_KEY: 'equity-configured', ALPACA_SMART_API_KEY: 'smart-configured' },
+        spawnSyncImpl: (command, args, options) => {
+            events.push('setup');
+            assert.equal(command, '/bin/bash');
+            assert.deepEqual(args, ['algo-trader/scripts/setup.sh']);
+            assert.equal(options.env.ALPACA_EQUITY_API_KEY, 'equity-configured');
+            assert.equal(options.env.ALPACA_SMART_API_KEY, 'smart-configured');
+            assert.equal(options.stdio, 'inherit');
+            return { status: 0 };
+        },
+        log: () => {},
+        error: () => {},
+    });
+    if (setupResult.ok) events.push('dashboard');
+
+    assert.deepEqual(events, ['setup', 'dashboard']);
+    assert.deepEqual(setupResult, { ok: true, exitCode: 0 });
+});
+
+test('macOS production start stops with a visible setup failure instead of opening a partial dashboard', () => {
+    const errors = [];
+    const setupResult = runMacAlgoSetupBeforeWeb({
+        spawnSyncImpl: () => ({ status: 1 }),
+        log: () => {},
+        error: message => errors.push(message),
+    });
+
+    assert.deepEqual(setupResult, { ok: false, exitCode: 1 });
+    assert.match(errors[0], /Algo Trader setup failed/);
 });
