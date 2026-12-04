@@ -11,6 +11,7 @@
 See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo and a local simulator.
 
 ## Quick start: Demo and Production run
+**runs on Linux, MacOS and Windows**
 
 For the web app, install Node.js 22 or newer and a C/C++ build toolchain for its native SQLite dependency. A complete production setup with the Algo Trader also needs Python 3.12–3.14 and Poetry 2.x. Automatic Algo Trader services are supported on Linux (systemd), macOS (launchd), and Windows through WSL 2.
 
