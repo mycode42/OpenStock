@@ -8,10 +8,12 @@ Node.js 22 or newer, Python 3.12–3.14, Poetry 2.x, and a C/C++ compiler toolch
 
 ## One-command production setup
 
-From the repository root, install Node dependencies and start the production app:
+On Linux and macOS, from the repository root install Node dependencies and start the production app:
 
     npm ci
     npm start
+
+On Windows, install WSL 2 and an Ubuntu distribution, then run `npm start` from PowerShell in the checkout. Do not run `npm ci` in PowerShell; the WSL launcher installs Linux dependencies inside WSL.
 
 On a fresh setup, the first `npm start` creates a private root `.env` and exits so you can add your paper account credentials. Run `npm start` again to launch the website, initialize the coordinator database, and set up Algo Trader. An existing `.env` is preserved; services start and wait safely when their own account credentials are not configured yet. Setup runs again on each `npm start`, ensuring the services and timers are enabled and started. CI does not launch persistent services.
 
