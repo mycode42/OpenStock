@@ -154,6 +154,12 @@ function startWslAlgoProcesses(env) {
 function start() {
     const ci = ['1', 'true', 'yes'].includes(String(process.env.CI || '').toLowerCase());
     let runtimeEnv = process.env;
+    if (!ci && process.platform === 'win32') {
+        // Enter WSL even on the first run so its launcher can provision the
+        // Linux runtime before npm start creates the initial .env and exits.
+        startInWsl();
+        return;
+    }
     if (!ci) {
         const envFile = configFilePath();
         let createdEnvFile = false;
@@ -167,10 +173,6 @@ function start() {
         }
         if (createdEnvFile) {
             console.log('OpenStock is ready for setup. Add your paper account credentials to .env, save it, then run npm start again.');
-            return;
-        }
-        if (process.platform === 'win32') {
-            startInWsl();
             return;
         }
         let env;

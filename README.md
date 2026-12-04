@@ -36,7 +36,7 @@ Install Node.js 22 or newer, Python 3.12–3.14, and a C/C++ build toolchain for
     npm ci
     npm start
 
-On Windows, install WSL 2 with an Ubuntu distribution once. Run `git pull` and `npm start` from PowerShell in the Windows checkout; `npm start` delegates the complete app to WSL, installs Node 22 and Linux npm dependencies there, and runs the web app and Algo services together. PowerShell `npm ci` is not required because the WSL launcher installs the Linux dependencies. Python 3.12–3.14 must be available inside the WSL distribution. Keep that PowerShell window open while using the app so its Algo services and timers stay running.
+On Windows, install WSL 2 with an Ubuntu distribution once. Run `git pull` and `npm start` from PowerShell in the Windows checkout; `npm start` delegates the complete app to WSL, installs Node 22 and Linux npm dependencies there, and runs the web app and Algo services together. The first WSL start installs Python 3.12–3.14 and the C/C++ build tools from Ubuntu packages when no supported Python is available; it may ask for your WSL sudo password. PowerShell `npm ci` is not required because the WSL launcher installs the Linux dependencies. Keep that PowerShell window open while using the app so its Algo services and timers stay running.
 
 #### Step 1 — prepare your settings
 

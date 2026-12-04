@@ -4,7 +4,7 @@ Part of the [OpenStock production quick start](../../README.md#production-web-ap
 
 ## Requirements
 
-Node.js 22 or newer, Python 3.12–3.14, Poetry 2.x, and a C/C++ compiler toolchain for the optional Cython performance extensions. Automatic services are supported on Linux with systemd and macOS with launchd. Windows runs the entire app inside WSL 2, so Python, Node, Poetry, the web app, and Algo services stay in one Linux environment. Setup accepts a supported Python version from PATH or common Homebrew/Python.org locations. For a custom install, set `ALGO_PYTHON_BIN` to its executable path when running `npm start`. Poetry 2.x is installed for the current user if missing; no sudo is used.
+Node.js 22 or newer, Python 3.12–3.14, Poetry 2.x, and a C/C++ compiler toolchain for the optional Cython performance extensions. Automatic services are supported on Linux with systemd and macOS with launchd. Windows runs the entire app inside WSL 2, so Python, Node, Poetry, the web app, and Algo services stay in one Linux environment. Setup accepts a supported Python version from PATH or common Homebrew/Python.org locations. For a custom install, set `ALGO_PYTHON_BIN` to its executable path when running `npm start`. Poetry 2.x is installed for the current user if missing. The WSL launcher uses Ubuntu packages to install a supported Python and build tools when needed, and may ask for your WSL sudo password.
 
 ## One-command production setup
 
@@ -23,7 +23,7 @@ To run only the website, use OPENSTOCK_SKIP_ALGO_SETUP=1 npm start. For Demo mod
 
 ## Windows with WSL 2
 
-Install WSL 2 and an Ubuntu distribution once (`wsl --install` from PowerShell, then finish Ubuntu's first launch). From the Windows checkout, PowerShell `npm start` delegates the whole app to WSL. The first WSL start installs Node 22 and Linux npm dependencies, then runs the same Linux dependency setup and starts the Equity and Options daemons plus the New York time scheduler. Python 3.12–3.14 and the C/C++ build tools must be available inside WSL; Ubuntu 24.04 is a suitable base. Keep the `npm start` window open while using OpenStock so the WSL services and timers stay active. The Windows checkout remains the source for PowerShell `git pull` and the WSL app. PowerShell `npm ci` is not needed; the WSL launcher installs Linux dependencies automatically.
+Install WSL 2 and an Ubuntu distribution once (`wsl --install` from PowerShell, then finish Ubuntu's first launch). From the Windows checkout, PowerShell `npm start` delegates the whole app to WSL. On the first WSL start, the launcher installs Node 22 and Linux npm dependencies, then installs Python 3.12–3.14 and C/C++ build tools from Ubuntu packages if needed. It may ask for your WSL sudo password. It then runs the Linux dependency setup and starts the Equity and Options daemons plus the New York time scheduler. Ubuntu 24.04 is a suitable base. Keep the `npm start` window open while using OpenStock so the WSL services and timers stay active. The Windows checkout remains the source for PowerShell `git pull` and the WSL app. PowerShell `npm ci` is not needed; the WSL launcher installs Linux dependencies automatically.
 
 ## Environment
 
