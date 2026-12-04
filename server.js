@@ -152,6 +152,10 @@ function createApp({
     });
     // Compress only Algo Trader responses; preserve the existing API cache policy.
     app.use('/api/algo-trader', compression());
+    app.get('/ads.txt', (req, res) => {
+        if (!app.locals.demoMode) return res.sendStatus(404);
+        res.type('text/plain').sendFile(path.join(__dirname, 'ads.txt'));
+    });
     // The SPA shell is served below so the demo can include its AdSense verification tag only.
     app.use(express.static(path.join(__dirname, 'www'), { index: false }));
     app.locals.alpacaQuoteFeed = createAlpacaQuoteFeed({ app, now });

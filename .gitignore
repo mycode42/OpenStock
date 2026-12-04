@@ -10,8 +10,6 @@ memory/*.json
 *.db-wal
 *.db-shm
 database/*.db.backup
-ads.txt
-
 # Database backups hold live trade data; never commit them.
 database/*.backup
 # Migration backups are written next to whichever database file is in use, so match them anywhere.
