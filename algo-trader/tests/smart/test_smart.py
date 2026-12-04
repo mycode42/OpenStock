@@ -119,6 +119,67 @@ def test_runner_persists_a_submitted_order_and_does_not_duplicate_while_pending(
     assert len(broker.submitted) == 1
 
 
+def test_funding_sale_cash_is_reserved_until_the_next_entry_bar(tmp_path, monkeypatch):
+    class FundingBroker(FakeBroker):
+        def __init__(self):
+            super().__init__()
+            self.cash = 10_000.0
+            self.proxy_shares = 900
+            self.bar_timestamp = "2026-12-01T14:30:00+00:00"
+
+        def verify_account(self):
+            return {"id": "smart-paper", "status": "ACTIVE",
+                    "cash": str(self.cash), "equity": "100000", "last_equity": "100000"}
+
+        def positions(self):
+            return [{"symbol": "SGOV", "qty": str(self.proxy_shares),
+                     "market_value": str(self.proxy_shares * 100),
+                     "avg_entry_price": "100"}]
+
+        def bars(self, symbol, *, start, timeframe="1Day", end=None, adjustment="all"):
+            rows = super().bars(symbol, start=start, timeframe=timeframe, end=end, adjustment=adjustment)
+            if timeframe == "1Day":
+                return rows
+            return [{**rows[-1], "t": self.bar_timestamp}]
+
+        def bid_ask(self, symbol, *, max_age_seconds=120):
+            if symbol == "SGOV":
+                return 99.98, 100.00
+            return super().bid_ask(symbol, max_age_seconds=max_age_seconds)
+
+    monkeypatch.setattr(runner.config, "UNIVERSE", ("SPCX",))
+    monkeypatch.setattr(runner, "get_cash_reserve_settings", lambda: {
+        "enabled": True, "proxy_symbol": "SGOV", "reserve_pct": 0.10,
+        "target_gross_pct": 1.0, "max_proxy_pct": 0.85, "min_trade_value": 500.0,
+    })
+    broker = FundingBroker()
+    path = tmp_path / "state.json"
+
+    sale = runner.run(submit=True, now=NOW, broker=broker, state_path=path)
+    saved = json.loads(path.read_text())
+    assert sale["order_reason"] == "cash_reserve_fund_entry"
+    assert sale["order"]["symbol"] == "SGOV" and sale["order"]["side"] == "sell"
+    assert saved["cash_reserve_funding_entry"]["symbol"] == "SPCX"
+
+    # Sale proceeds have arrived, but this is still the same 5-minute signal bar.
+    # The idle-cash planner must not buy SGOV back while the entry waits.
+    broker.cash = 40_000.0
+    broker.proxy_shares = 600
+    waiting = runner.run(submit=True, now=NOW + timedelta(minutes=1), broker=broker, state_path=path)
+    assert waiting["order"] is None
+    assert len(broker.submitted) == 1
+    assert "cash_reserve_funding_entry" in json.loads(path.read_text())
+
+    # On the next completed bar, cash funds the entry and the reservation clears.
+    broker.bar_timestamp = "2026-12-01T14:35:00+00:00"
+    entry = runner.run(submit=True, now=NOW + timedelta(minutes=5), broker=broker, state_path=path)
+    final_state = json.loads(path.read_text())
+    assert entry["order"]["symbol"] == "SPCX" and entry["order"]["side"] == "buy"
+    assert entry["submitted"] is True
+    assert "cash_reserve_funding_entry" not in final_state
+    assert final_state["pending_order"]["reason"] == "h20_pullback_entry"
+
+
 def test_runner_sells_the_whole_position_when_opening_spike_touches_five_percent(tmp_path):
     broker = FakeBroker(position={"symbol": "SPCX", "qty": "500", "avg_entry_price": "100"})
     result = runner.run(submit=False, now=NOW, broker=broker, state_path=tmp_path / "state.json")

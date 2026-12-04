@@ -546,6 +546,17 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
     order_kind = "strategy"
     entry_funding_waiting = False
     next_position_state = position_state
+    funding_reservation = state.get("cash_reserve_funding_entry")
+    funding_reservation_waiting = isinstance(funding_reservation, dict)
+    funding_bar_advanced = False
+    if funding_reservation_waiting:
+        funding_symbol = str(funding_reservation.get("symbol") or "").upper()
+        funding_context = contexts.get(funding_symbol)
+        funding_bar_advanced = bool(
+            funding_context and funding_context["is_new_bar"]
+            and funding_context["process_bar_time"]
+            and funding_context["process_bar_time"] != funding_reservation.get("bar_timestamp")
+        )
 
     if allocation_note:
         selected_result["note"] = allocation_note
@@ -706,7 +717,15 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
                 order_to_send = None
                 selected_result["note"] = "Smart entry waits for regular-session SGOV liquidity"
 
-    if (not order_to_send and not entry_funding_waiting and not open_orders and not pending
+    # Keep sale proceeds in cash until the next completed bar has had a chance
+    # to submit the entry. Otherwise the idle-cash planner immediately buys the
+    # same SGOV shares back while the entry waits for its next 5-minute bar.
+    if funding_reservation_waiting and funding_bar_advanced and order_reason != "cash_reserve_fund_entry":
+        state.pop("cash_reserve_funding_entry", None)
+        funding_reservation_waiting = False
+
+    if (not order_to_send and not entry_funding_waiting and not funding_reservation_waiting
+            and not open_orders and not pending
             and not allocation_note and session_phase == "REGULAR"):
         try:
             reserve_order, reserve_reason = _cash_reserve_order(
@@ -765,12 +784,19 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
             result["note"] = "this signal already has an Alpaca order"
             selected_result["note"] = result["note"]
             result["broker_order"] = {"id": existing.get("id"), "status": existing.get("status")}
+            if order_reason == "cash_reserve_fund_entry":
+                state["cash_reserve_funding_entry"] = {
+                    "symbol": selected_symbol,
+                    "bar_timestamp": selected_context["process_bar_time"],
+                    "client_order_id": order_to_send["client_order_id"],
+                }
         else:
             response = client.submit_order(order_to_send)
             result["submitted"] = True
             selected_result["submitted"] = True
             result["broker_order"] = {"id": response.get("id"), "status": response.get("status")}
             if order_kind == "strategy":
+                state.pop("cash_reserve_funding_entry", None)
                 state["pending_order"] = {
                     "client_order_id": order_to_send["client_order_id"],
                     "symbol": selected_symbol,
@@ -789,6 +815,12 @@ def run(*, submit: bool, now: datetime | None = None, broker: SmartAlpaca | None
                 decision_state = "long" if order_to_send["side"] == "buy" else "exit_pending"
                 decision_composite = selected_result["factor_score"]
             else:
+                if order_reason == "cash_reserve_fund_entry":
+                    state["cash_reserve_funding_entry"] = {
+                        "symbol": selected_symbol,
+                        "bar_timestamp": selected_context["process_bar_time"],
+                        "client_order_id": order_to_send["client_order_id"],
+                    }
                 decision_symbol = order_to_send["symbol"]
                 decision_state = "cash"
                 decision_composite = None
