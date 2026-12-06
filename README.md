@@ -1,6 +1,7 @@
 # OpenStock
 
-  <img width="1000" alt="Concept artwork showing the OpenStock mobile dashboard" src="https://github.com/user-attachments/assets/64cedc0f-13f4-4e25-9e7e-cbe5a6c7e476" />
+  <img width="1000" alt="GTA-Fanart-Algo-Trader" src="https://github.com/user-attachments/assets/1bd6732d-ca55-4c2a-9d35-a4b348ad9c51" />
+
 
 **A self-hosted Alpaca dashboard, trading journal, and paper-first algorithmic trading workspace.** The Dashboard's separate manual account defaults to Alpaca live, with live orders locked until explicitly enabled. See the [changelog](CHANGELOG.md) for release history.
 
