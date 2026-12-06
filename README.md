@@ -101,7 +101,7 @@ Telegram alerts are optional. Configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_
 
 These are the three Algo Trader paper accounts. The Dashboard/manual account is separate and defaults to Alpaca live. To use Equity paper for the Dashboard too, set the manual endpoint to the paper URL and copy the Equity key and secret into the manual fields in `.env`.
 
-**Available Themes**
+**Available Themes** <br>
 ***Choose your favorite design with the settings button in the top right***
 
   <img width="1000" alt="Temes" src="https://github.com/user-attachments/assets/a21124a6-a294-47a8-bbe9-af162173262d" />
