@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const { initDatabase } = require('../database/init');
 const OpenStockDB = require('../database/db');
 const { createApp } = require('../server');
@@ -30,6 +31,50 @@ test('the demo mode is explicit and the configured paper/live endpoint is report
     assert.equal(detectDemoSetup({ env: { ...credentials, ALPACA_MANUAL_BASE_URL: 'https://paper-api.alpaca.markets/v2' } }).mode, 'paper');
     assert.equal(detectDemoSetup({ env: { ...credentials, ALPACA_MANUAL_BASE_URL: 'https://api.alpaca.markets' } }).mode, 'live');
     assert.equal(detectDemoSetup({ env: credentials }).mode, 'live');
+});
+
+test('demo HTML defaults to Miami dark without overriding saved appearance', async t => {
+    async function loadHtml(demoMode) {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openstock-theme-test-'));
+        const file = path.join(dir, 'theme.db');
+        initDatabase({ dbPath: file, seedDefaults: false, silent: true });
+        const db = new OpenStockDB(file);
+        const app = createApp({ db, demoMode, algoTraderRoot: dir });
+        const server = app.listen(0, '127.0.0.1');
+        await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
+        t.after(async () => {
+            await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+            db.db.close();
+            fs.rmSync(dir, { recursive: true, force: true });
+        });
+        return await (await fetch('http://127.0.0.1:' + server.address().port + '/')).text();
+    }
+
+    function bootstrap(html, demoMode, stored = {}) {
+        const scriptStart = html.indexOf('<script>') + '<script>'.length;
+        const scriptEnd = html.indexOf('</script>', scriptStart);
+        const source = html.slice(scriptStart, scriptEnd).trim();
+        assert.ok(source, 'the appearance bootstrap script is present');
+        const root = { dataset: demoMode ? { demo: '1' } : {}, style: {} };
+        const values = new Map(Object.entries(stored));
+        vm.runInNewContext(source, {
+            document: { documentElement: root },
+            window: { matchMedia: () => ({ matches: true }) },
+            matchMedia: () => ({ matches: true }),
+            localStorage: { getItem: key => values.get(key) ?? null },
+        });
+        return root.dataset;
+    }
+
+    const demoHtml = await loadHtml(true);
+    assert.match(demoHtml, /<html lang="en" data-demo="1">/);
+    assert.deepEqual({ ...bootstrap(demoHtml, true) }, { demo: '1', theme: 'miami', colorMode: 'dark', themeMode: 'dark' });
+    assert.deepEqual({ ...bootstrap(demoHtml, true, { 'openstock.theme': 'knot', 'openstock.colorMode': 'light' }) },
+        { demo: '1', theme: 'knot', colorMode: 'light', themeMode: 'light' });
+
+    const normalHtml = await loadHtml(false);
+    assert.doesNotMatch(normalHtml, /<html lang="en" data-demo="1">/);
+    assert.deepEqual({ ...bootstrap(normalHtml, false) }, { theme: 'openstock', colorMode: 'system', themeMode: 'light' });
 });
 
 test('fresh setup APIs stay usable without broker calls and report only process-managed services', async t => {

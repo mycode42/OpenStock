@@ -98,20 +98,22 @@ export function createSettings() {
     let selectedMode = DEFAULT_MODE;
 
     function readStoredTheme() {
+        const fallback = document.documentElement.dataset.demo === '1' ? 'miami' : DEFAULT_THEME;
         try {
             const stored = window.localStorage.getItem(STORAGE_KEY);
-            return THEMES.some(theme => theme.id === stored) ? stored : DEFAULT_THEME;
+            return THEMES.some(theme => theme.id === stored) ? stored : fallback;
         } catch {
-            return DEFAULT_THEME;
+            return fallback;
         }
     }
 
     function readStoredMode() {
+        const fallback = document.documentElement.dataset.demo === '1' ? 'dark' : DEFAULT_MODE;
         try {
             const stored = window.localStorage.getItem(MODE_STORAGE_KEY);
-            return COLOR_MODES.includes(stored) ? stored : DEFAULT_MODE;
+            return COLOR_MODES.includes(stored) ? stored : fallback;
         } catch {
-            return DEFAULT_MODE;
+            return fallback;
         }
     }
 

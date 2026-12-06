@@ -218,7 +218,9 @@ function createApp({
 
     // Serve index.html for all other routes (SPA fallback)
     app.get('/', (req, res) => {
-        const html = INDEX_HTML.replace('<!-- demo-adsense -->', app.locals.demoMode ? DEMO_ADSENSE_SNIPPET : '');
+        const html = INDEX_HTML
+            .replace('<html lang="en">', app.locals.demoMode ? '<html lang="en" data-demo="1">' : '<html lang="en">')
+            .replace('<!-- demo-adsense -->', app.locals.demoMode ? DEMO_ADSENSE_SNIPPET : '');
         res.type('html').send(html);
     });
 
