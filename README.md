@@ -30,10 +30,8 @@ npm run demo
 Open <http://127.0.0.1:3000>. Delete `data/demo/` to reset the local demo. Change its port with `PORT=3001 npm run demo`. To enable Yahoo history locally, install the isolated optional dependency with `python3 -m venv .venv-yfinance && .venv-yfinance/bin/python -m pip install -r requirements-demo-yfinance.txt`; if it is absent, charts stay simulated.
 
 ### Production: web app and Algo Trader
-
-On Linux and macOS, install Node.js 22 or newer, Python 3.12–3.14, and a C/C++ build toolchain for the native SQLite and optional Python extensions. On macOS, install Command Line Tools if needed. `npm start` installs Poetry 2.x if needed, installs Algo Trader dependencies, and starts supported user-level services. No root access is used. On Windows, these Linux dependencies are installed or used inside WSL; a Windows Python installation is not needed.
-
-On Linux and macOS, install dependencies and start OpenStock from the checkout:
+<br>
+**Linux and macOS, install dependencies and start OpenStock:**
 
 ```sh
 git clone https://github.com/mycode42/OpenStock.git
@@ -41,10 +39,14 @@ cd OpenStock
 npm ci
 npm start
 ```
+<br>
+**On Windows, install WSL 2 with an Ubuntu distribution before running the following powershelgl commands:** 
 
-On Windows, install WSL 2 with an Ubuntu distribution once. Run `git pull` and `npm start` from PowerShell in the Windows checkout; `npm start` delegates the complete app to WSL, installs Node 22 and Linux npm dependencies there, and runs the web app and Algo services together. The first WSL start installs Python 3.12–3.14 and the C/C++ build tools from Ubuntu packages when no supported Python is available; it may ask for your WSL sudo password. PowerShell `npm ci` is not required because the WSL launcher installs the Linux dependencies. Keep that PowerShell window open while using the app so its Algo services and timers stay running.
-
-For a fresh Windows checkout, run `npm start` from PowerShell. Do not run `npm ci` in PowerShell; the WSL launcher runs it with Linux Node and dependencies.
+```sh
+git clone https://github.com/mycode42/OpenStock.git
+cd OpenStock
+npm start
+```
 
 #### Step 1 — prepare your settings
 
@@ -64,7 +66,7 @@ The manual account is selected by its API credentials; no account ID is needed. 
 
 ### Private access from anywhere with Tailscale
 
-For remote access to a personal installation, install [Tailscale](https://tailscale.com/download) on the server and the devices you use, and sign them into your tailnet. Start OpenStock as above, then run this on the server:
+**For remote access to a personal installation, install [Tailscale](https://tailscale.com/download) on the server and the devices you use, and sign them into your tailnet. Start OpenStock as above, then run this on the server:**
 
 ```bash
 tailscale serve --bg 3000
