@@ -235,6 +235,11 @@ if (require.main === module) {
     const server = app.listen(port, '127.0.0.1', () => {
         app.locals.runtimeServices.web = 'active';
         console.log(`OpenStock server listening on 127.0.0.1:${port}`);
+        if (app.locals.demoMode) {
+            const { configuredWatchlist } = require('./server/alpaca-profile');
+            const symbols = configuredWatchlist(app.locals.db).map(stock => stock.symbol);
+            require('./server/demo-market-data').start({ symbols });
+        }
     });
     // The price monitor runs in this process every 30 seconds, so alerts start and stop with the dashboard.
     // Demo mode has no Alpaca account to monitor, so it runs no cycles.

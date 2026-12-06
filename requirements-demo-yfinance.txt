@@ -1,0 +1,2 @@
+# Optional, isolated market-data provider for demo chart/quote snapshots.
+yfinance==1.2.0

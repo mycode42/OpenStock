@@ -8,6 +8,7 @@ const { randomUUID } = require('node:crypto');
 const { AlpacaError } = require('../lib/brokers/alpaca');
 const { CLOSED_TRADES, DEPOSIT_USD, WATCHLIST, basePrice, phaseOf, priceAt } = require('./demo-seed');
 const { replayBars } = require('./demo-replay');
+const demoMarketData = require('./demo-market-data');
 
 const DAY_MS = 86_400_000;
 const HISTORY_DAYS = 120;
@@ -126,6 +127,8 @@ function createDemoBroker({ now = () => new Date(), ordersEnabled = false, store
     }
 
     function quoteFor(symbol) {
+        const yahoo = demoMarketData.active() ? demoMarketData.quote(symbol, now().getTime()) : null;
+        if (yahoo) return { bp: round(yahoo.price), ap: round(yahoo.price), t: yahoo.timestamp };
         const price = watchedPriceAt(symbol, now().getTime());
         if (price === null) return null;
         const spread = price * 0.0004;
@@ -217,12 +220,14 @@ function createDemoBroker({ now = () => new Date(), ordersEnabled = false, store
                 const quote = quoteFor(String(symbol).toUpperCase());
                 if (quote) quotes[String(symbol).toUpperCase()] = quote;
             }
-            return { feed: 'simulated', quotes };
+            return { feed: demoMarketData.active() ? 'yfinance' : 'simulated', quotes };
         },
 
         async getBars(symbol, { timeframe = '1Day', start, end, limit = 1000 } = {}) {
             const upper = String(symbol).toUpperCase();
-            // Real history when the demo has it; otherwise the simulated bars below.
+            const yahooBars = demoMarketData.active() ? demoMarketData.bars(upper, { timeframe, start, end, limit }) : null;
+            if (yahooBars?.length) return { feed: 'yfinance', bars: yahooBars };
+            // Existing replay/synthetic history remains the fail-closed fallback.
             const replay = replayBars({ symbol: upper, timeframe, start, end, limit, nowTime: now().getTime() });
             if (replay) return { feed: 'simulated', bars: replay };
             const step = { '1Min': 60_000, '5Min': 300_000, '30Min': 1_800_000, '1Day': DAY_MS, '1Week': 7 * DAY_MS }[timeframe] || DAY_MS;

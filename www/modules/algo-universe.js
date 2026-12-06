@@ -14,7 +14,7 @@ function label(value) {
 }
 
 function quoteStatus(snapshot) {
-    if (snapshot.quote_status === 'ok') return snapshot.demo_mode ? 'Simulated sample quotes' : `${snapshot.quote_feed || 'Alpaca'} · quotes received`;
+    if (snapshot.quote_status === 'ok') return snapshot.demo_mode ? `${snapshot.quote_feed || 'Demo'} · quotes received` : `${snapshot.quote_feed || 'Alpaca'} · quotes received`;
     if (snapshot.quote_status === 'partial') return 'Some quotes unavailable';
     if (snapshot.quote_status === 'stale') return 'Alpaca unavailable · showing last quotes';
     if (snapshot.quote_status === 'empty') return 'No selected symbols to quote';
@@ -45,7 +45,7 @@ export function createAlgoUniverse({ request, charts }) {
             <div class="stock-name algo-universe-sector">${escapeHtml(label(item.sector))}</div>
             <div class="stock-price usd algo-universe-midpoint" data-universe-midpoint>${price(quote.midpoint)}</div>
             <div class="quote-sides" aria-label="Alpaca bid and ask"><span>Bid <strong data-universe-bid>${price(quote.bid)}</strong></span><span>Ask <strong data-universe-ask>${price(quote.ask)}</strong></div>
-            <div class="algo-universe-card-footer"><span>${snapshot?.demo_mode ? 'Simulated quote' : 'Alpaca SIP'}</span><time data-universe-quote-time>${escapeHtml(timestamp)}</time></div>
+            <div class="algo-universe-card-footer"><span>${snapshot?.demo_mode ? (item.quote?.source === 'yahoo_finance' ? 'Yahoo Finance historical' : 'Simulated quote') : 'Alpaca SIP'}</span><time data-universe-quote-time>${escapeHtml(timestamp)}</time></div>
             <div class="history-popover" role="status" aria-live="polite"></div>
         </article>`;
     }
@@ -101,7 +101,7 @@ export function createAlgoUniverse({ request, charts }) {
             : 'The current algo-trader universe is empty.';
         host.innerHTML = `<main class="algo-universe-page">
             <header class="algo-universe-header">
-                <div><span class="algo-universe-eyebrow">${demoMode ? 'DEMO · SAMPLE EQUITY SELECTION' : 'ALGO TRADER · LIVE EQUITY SELECTION'}</span><h1>Current universe</h1><p class="subtitle">${demoMode ? 'Sample symbols and simulated quotes. Hover or focus a card to explore the example price history.' : 'Hover or focus a card to explore Alpaca price history. On touch screens, tap a card to open its chart.'}</p></div>
+                <div><span class="algo-universe-eyebrow">${demoMode ? 'DEMO · SAMPLE EQUITY SELECTION' : 'ALGO TRADER · LIVE EQUITY SELECTION'}</span><h1>Current universe</h1><p class="subtitle">${demoMode ? 'Sample universe. Yahoo Finance historical market prices are used when available; otherwise the demo falls back to simulation. Hover or focus a card to explore price history.' : 'Hover or focus a card to explore Alpaca price history. On touch screens, tap a card to open its chart.'}</p></div>
                 <div class="algo-universe-header-actions"><span id="algo-universe-quote-status" class="algo-universe-status ${snapshot.quote_status === 'ok' ? 'ready' : ''}"><i aria-hidden="true"></i>${escapeHtml(quoteStatus(snapshot))}</span><button type="button" class="btn btn-sm btn-secondary" data-universe-refresh>Refresh</button></div>
             </header>
             <section class="algo-universe-summary" aria-label="Universe summary">

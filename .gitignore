@@ -1,6 +1,7 @@
 .env
 /private/
 node_modules/
+/.venv-yfinance/
 /data/
 # The Algo Trader's data folder is a symlink to ./data.
 /algo-trader/data

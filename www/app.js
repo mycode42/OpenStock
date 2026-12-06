@@ -50,7 +50,7 @@ function showStartupStatus(status) {
         setup_required: ['OpenStock is ready for setup', 'No Alpaca account is connected yet. This normal start is not using simulated demo data. Add the manual-account API keys to .env and restart; use npm run demo only when you want the isolated simulated demo.'],
         paper: ['Paper account endpoint configured', 'OpenStock is configured for the Alpaca paper endpoint. The broker connection has not been verified yet, and no order is placed automatically.'],
         live: ['Live account endpoint configured', 'OpenStock is configured for Alpaca’s live endpoint. The broker connection has not been verified yet; live orders remain subject to the existing safety controls.'],
-        demo: ['Demo mode is active', 'Quotes and account activity are simulated in an isolated demo database. No broker is contacted.'],
+        demo: ['Demo mode is active', 'Market quotes and price charts may use Yahoo Finance historical data; they revert to simulation if Yahoo data fails. Orders, positions and account activity remain simulated. No broker is contacted.'],
     }[mode] || ['OpenStock startup status', 'Review the OpenStock services managed by this process.'];
     document.getElementById('startup-status-title').textContent = copy[0];
     document.getElementById('startup-status-message').textContent = copy[1];

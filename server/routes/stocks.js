@@ -85,8 +85,9 @@ app.get('/api/stocks/:id/history', (req, res) => {
             bars = bars.filter(point => nyDate(point.recorded_at) === latestSession);
         }
         const points = evenlySample(bars, maximum);
+        const source = result.feed === 'simulated' ? 'demo_simulated_bars' : result.feed === 'yfinance' ? 'demo_yfinance_bars' : `alpaca_${result.feed}_bars`;
         return res.json({
-            stock_id: stock.id, symbol: stock.symbol, range, currency: 'USD', source: `alpaca_${result.feed}_bars`,
+            stock_id: stock.id, symbol: stock.symbol, range, currency: 'USD', source,
             bucket_seconds: null, max_gap_seconds: null, start_at: null, end_at: null, points
         });
     })().catch(error => {

@@ -232,7 +232,8 @@ function renderHistoryChart(points, range, { now = new Date(), priceField = 'pri
 }
 
 function renderHistoryPanel(panel, history, range, { currency = 'EUR', priceField = 'price_eur', sampleLabel = 'native samples' } = {}) {
-    const chartOptions = { ...history, currency, priceField };
+    const latestTime = history.points?.at(-1)?.recorded_at || history.points?.at(-1)?.timestamp;
+    const chartOptions = { ...history, currency, priceField, now: range === '1d' && latestTime ? new Date(latestTime) : new Date() };
     panel.innerHTML = `<div class="history-header"><div class="history-title">${chartRangeLabel(range)} · ${currency} <span>${history.points.length} ${sampleLabel}${history.stale ? ' · cached' : ''}</span></div>${chartRangeControls(range)}</div>${renderHistoryChart(history.points, range, chartOptions)}`;
     attachInteractiveLineCharts(panel);
 }

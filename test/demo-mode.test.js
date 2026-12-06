@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const demoMarketData = require('../server/demo-market-data');
+const { DEMO_MARKET_SYMBOLS } = require('../server/demo-market-symbols');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -7,6 +9,7 @@ const Database = require('better-sqlite3');
 const { initDatabase } = require('../database/init');
 const { DEPOSIT_USD, seedDemoWatchlist } = require('../server/demo-seed');
 const { createDemoBroker } = require('../server/demo-broker');
+const { createAlpacaQuoteFeed } = require('../server/alpaca-quote-feed');
 const demoData = require('../server/demo-data');
 const { AlpacaError } = require('../lib/brokers/alpaca');
 const { buildJournalAnalytics } = require('../lib/alpaca-journal');
@@ -41,28 +44,55 @@ test('the demo Smart account supplies the H20 research layout with both universe
     assert.equal(payload.performance.history.at(-1).equity, payload.performance.metrics.equity);
 });
 
-test('the demo Smart stock charts use Yahoo Finance OHLC bars for SPCX and ANT', () => {
+test('Smart stock charts revert to simulated prices when Yahoo is not active', () => {
     for (const symbol of ['SPCX', 'ANT']) {
         const history = demoData.universeHistory(symbol, '1mo', SMART_CHART_NOW);
         assert.equal(history.demo_mode, true);
-        assert.match(history.source, /Yahoo Finance.*yfinance/);
-        assert.match(history.source_label, /Yahoo Finance.*through 2026-12-02/);
-        assert.equal(history.interval, '1h');
+        assert.equal(history.source, 'simulated');
         assert.ok(history.points.length > 2);
-        assert.ok(history.points.every(point => point.price > 0
-            && point.low <= point.open && point.low <= point.close
-            && point.high >= point.open && point.high >= point.close
-            && Number.isFinite(point.volume) && Number.isFinite(Date.parse(point.recorded_at))));
-
-        const day = demoData.universeHistory(symbol, '1d', SMART_CHART_NOW);
-        const week = demoData.universeHistory(symbol, '1w', SMART_CHART_NOW);
-        const longer = demoData.universeHistory(symbol, '1y', SMART_CHART_NOW);
-        assert.equal(day.interval, '5m');
-        assert.equal(week.interval, '30m');
-        assert.equal(longer.interval, '1d');
-        assert.ok(day.points.length > 20);
-        assert.ok(week.points.length > 20);
+        assert.ok(history.points.every(point => point.price > 0 && Number.isFinite(Date.parse(point.recorded_at))));
     }
+});
+
+test('Yahoo market snapshot powers demo quotes/charts, and one error globally trips simulation fallback', async t => {
+    demoMarketData.resetForTests();
+    t.after(() => demoMarketData.resetForTests());
+    const stamp = '2026-12-03T15:00:00.000Z';
+    const row = { t: stamp, o: 100, h: 102, l: 99, c: 101, v: 50 };
+    const symbols = Object.fromEntries(DEMO_MARKET_SYMBOLS.map(symbol => [symbol, Object.fromEntries(
+        ['5m', '30m', '1h', '1d', '1w'].map(key => [key, [row]]),
+    )]));
+    assert.equal(await demoMarketData.refresh(async () => ({ fetched_at: stamp, symbols })), true);
+    const db = makeDb(t);
+    seedDemoWatchlist(db, NOW);
+    const broker = createDemoBroker({ now: () => new Date(stamp), ordersEnabled: false });
+    const app = { locals: { demoMode: true, db, alpacaClient: broker } };
+    const quoteFeed = createAlpacaQuoteFeed({ app, now: () => new Date('2026-12-06T12:00:00Z') });
+    const feedPayload = await quoteFeed.get();
+    assert.equal(feedPayload.feed, 'yfinance');
+    assert.equal(feedPayload.observed_at, stamp);
+    assert.ok(feedPayload.prices.every(item => item.source === 'demo_yfinance'));
+    const quotes = await broker.getLatestQuotes(['AAPL']);
+    assert.equal(quotes.feed, 'yfinance');
+    assert.equal(quotes.quotes.AAPL.bp, 101);
+    const bars = await broker.getBars('AAPL', { timeframe: '1Day', start: '2026-12-01', end: '2026-12-04' });
+    assert.equal(bars.feed, 'yfinance');
+    assert.equal(bars.bars[0].c, 101);
+    const chart = demoData.universeHistory('AAPL', '1y', new Date('2026-12-04T00:00:00Z'));
+    assert.equal(chart.source, 'yahoo_finance');
+    assert.equal(chart.points[0].price, 101);
+    const weekendChart = demoData.universeHistory('SPCX', '1d', new Date('2026-12-06T12:00:00Z'));
+    assert.equal(weekendChart.source, 'yahoo_finance');
+    assert.ok(weekendChart.points.length > 0);
+
+    assert.equal(await demoMarketData.refresh(async () => { throw new Error('429 rate limit'); }), false);
+    assert.equal(demoMarketData.active(), false);
+    assert.equal(demoMarketData.status().disabled, true);
+    assert.equal((await broker.getLatestQuotes(['AAPL'])).feed, 'simulated');
+    const fallbackPayload = await quoteFeed.get();
+    assert.equal(fallbackPayload.feed, 'simulated');
+    assert.ok(fallbackPayload.prices.every(item => item.source === 'demo'));
+    assert.equal(demoData.universeHistory('AAPL', '1y', new Date('2026-12-04T00:00:00Z')).source, 'simulated');
 });
 
 test('the demo seed creates the watchlist, its levels and a retired level once', t => {

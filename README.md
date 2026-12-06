@@ -6,7 +6,7 @@
 
 > For research and personal use only; not investment advice. OpenStock can place orders on the Alpaca account you configure. Live trading is possible only after explicit configuration and can lose money.
 
-**[Public demo](https://demo.openstock-trading.com/) uses simulated data.**
+**[Public demo](https://demo.openstock-trading.com/) uses Yahoo Finance historical data for market quotes/charts when available, with automatic fallback to simulation.** Account activity, positions, fills and portfolio-performance curves remain simulated.
 
 See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo and a local simulator.
 
@@ -17,7 +17,7 @@ For the web app, install Node.js 22 or newer and a C/C++ build toolchain for its
 
 ### Demo
 
-`npm run demo` starts an isolated local simulator with its own database and simulated order flow. It does not contact a broker or use the normal database.
+`npm run demo` starts an isolated local demo with its own database and simulated order flow. Market quotes/charts use a cached Yahoo Finance history snapshot when available; any Yahoo error disables that source and reverts market data to simulation. The demo never contacts a broker or uses the normal database.
 
 ```sh
 git clone https://github.com/mycode42/OpenStock.git
@@ -26,7 +26,7 @@ npm ci
 npm run demo
 ```
 
-Open <http://127.0.0.1:3000>. Delete `data/demo/` to reset the local demo. Change its port with `PORT=3001 npm run demo`.
+Open <http://127.0.0.1:3000>. Delete `data/demo/` to reset the local demo. Change its port with `PORT=3001 npm run demo`. To enable Yahoo history locally, install the isolated optional dependency with `python3 -m venv .venv-yfinance && .venv-yfinance/bin/python -m pip install -r requirements-demo-yfinance.txt`; if it is absent, charts stay simulated.
 
 ### Production: web app and Algo Trader
 
@@ -53,7 +53,7 @@ Run `npm start` once. On a fresh checkout, OpenStock creates a private `.env`, p
 
 Save `.env`, then run `npm start` again. OpenStock starts the website, initializes the coordinator database, and ensures supported services and core timers are running. Algo daemons wait for their account credentials, so the dashboard can start while accounts are being configured. Optional LLM timers and ThetaData stay disabled until configured. Linux services need a running systemd user manager; macOS scheduled jobs run while you are logged in and the Mac is awake. For service details, see [Algo Trader setup](algo-trader/docs/setup.md).
 
-For simulated data, explicitly run npm run demo; it uses an isolated database and does not contact a broker. See [Demo mode](docs/demo-mode.md) for details.
+For an isolated demo database and simulated account/order flow, explicitly run `npm run demo`; the optional Yahoo historical market data and fallback behavior are described in [Demo mode](docs/demo-mode.md).
 
 ## Production configuration and security
 

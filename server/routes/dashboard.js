@@ -29,7 +29,7 @@ app.get('/api/live-prices', async (req, res) => {
 app.post('/api/refresh-prices', async (req, res) => {
     try {
         const result = await alpacaQuoteFeed.get({ force: true });
-        res.json({ message: 'Alpaca quotes refreshed', updated: result.prices.length, ...result });
+        res.json({ message: req.app.locals.demoMode ? 'Demo market quotes refreshed' : 'Alpaca quotes refreshed', updated: result.prices.length, ...result });
     } catch (e) {
         console.error('Error refreshing prices:', e.message);
         res.status(500).json({ error: 'Failed to refresh prices' });

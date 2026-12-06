@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Starts OpenStock in demo mode: simulated quotes, no broker login, no Algo Trader data.
+// Starts OpenStock in demo mode: Yahoo historical market data with fail-closed simulated fallback; no broker login.
 // Credential and config variables are overridden so a local .env is never read.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -49,7 +49,7 @@ seedDemoWatchlist(demoDb.db);
 demoDb.db.close();
 
 const port = env.PORT || 3000;
-process.stdout.write(`OpenStock demo mode: simulated data on http://127.0.0.1:${port}\n`);
+process.stdout.write(`OpenStock demo mode: Yahoo historical market data trial, simulated fallback on http://127.0.0.1:${port}\n`);
 
 const child = spawn(process.execPath, [path.join(appDir, 'server.js')], { stdio: 'inherit', env });
 for (const signal of ['SIGINT', 'SIGTERM']) {

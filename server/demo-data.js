@@ -2,20 +2,11 @@
 
 const { basePrice, priceAt } = require('./demo-seed');
 const { universeHistory: universeReplay } = require('./demo-replay');
-const smartStockHistory = require('./demo-smart-stocks');
 const { calculateMetrics } = require('./algo-trader/equity');
+const demoMarketData = require('./demo-market-data');
+const { UNIVERSE } = require('./demo-market-symbols');
 
-// Prices come from the demo market in demo-seed, the same source the simulated broker quotes from.
-const UNIVERSE = Object.freeze([
-    { symbol: 'AAPL', category: 'large_cap', sector: 'technology' },
-    { symbol: 'AMZN', category: 'large_cap', sector: 'consumer_discretionary' },
-    { symbol: 'AMD', category: 'large_cap', sector: 'semiconductors' },
-    { symbol: 'COST', category: 'quality', sector: 'consumer_staples' },
-    { symbol: 'GOOGL', category: 'large_cap', sector: 'communication_services' },
-    { symbol: 'META', category: 'large_cap', sector: 'communication_services' },
-    { symbol: 'MSFT', category: 'large_cap', sector: 'technology' },
-    { symbol: 'NVDA', category: 'momentum', sector: 'semiconductors' },
-]);
+// Portfolio/equity performance stays simulated; market quotes and price charts can use the cached Yahoo snapshot.
 
 const HISTORY_RANGES = Object.freeze({
     '1d': { duration: 14.5 * 60 * 60_000, points: 48, drift: 0.004, volatility: 0.008 },
@@ -64,6 +55,7 @@ function series(base, symbol, range, now, valueField = 'price_eur') {
 function universePayload(nowValue = new Date()) {
     const now = date(nowValue);
     const timestamp = now.toISOString();
+    const yahooActive = demoMarketData.active();
     return {
         demo_mode: true,
         selection_status: 'ready',
@@ -73,12 +65,14 @@ function universePayload(nowValue = new Date()) {
         market_state: 'OPEN',
         symbol_count: UNIVERSE.length,
         quote_status: 'ok',
-        quote_feed: 'Simulated data',
-        quotes_observed_at: timestamp,
+        quote_feed: yahooActive ? 'Yahoo Finance historical' : 'Simulated data',
+        market_data_source: yahooActive ? 'yahoo_finance' : 'simulated',
+        quotes_observed_at: yahooActive ? demoMarketData.status().observed_at || timestamp : timestamp,
         quote_error: null,
         symbols: UNIVERSE.map(item => {
-            const midpoint = priceAt(item.symbol, now.getTime());
-            const spread = midpoint * 0.0006;
+            const yahoo = yahooActive ? demoMarketData.quote(item.symbol, now.getTime()) : null;
+            const midpoint = yahoo?.price ?? priceAt(item.symbol, now.getTime());
+            const spread = yahoo ? 0 : midpoint * 0.0006;
             return {
                 symbol: item.symbol,
                 category: item.category,
@@ -87,7 +81,8 @@ function universePayload(nowValue = new Date()) {
                     midpoint,
                     bid: midpoint - spread / 2,
                     ask: midpoint + spread / 2,
-                    timestamp,
+                    timestamp: yahoo?.timestamp || timestamp,
+                    source: yahoo ? 'yahoo_finance' : 'simulated',
                 },
             };
         }),
@@ -96,8 +91,14 @@ function universePayload(nowValue = new Date()) {
 
 function universeHistory(symbol, range, nowValue = new Date()) {
     const normalizedSymbol = String(symbol).toUpperCase();
+    const yahooHistory = demoMarketData.history(normalizedSymbol, range, nowValue);
+    if (yahooHistory) return yahooHistory;
     if (normalizedSymbol === 'SPCX' || normalizedSymbol === 'ANT') {
-        return smartStockHistory.history(normalizedSymbol, range, nowValue);
+        // Do not keep serving a stale Yahoo fixture after the provider trips its fallback.
+        const base = normalizedSymbol === 'SPCX' ? 13 : 36;
+        const now = date(nowValue);
+        const points = series(base, normalizedSymbol, range, now, 'price')?.map(({ price, recorded_at }) => ({ price, recorded_at })) || [];
+        return points.length ? { demo_mode: true, source: 'simulated', points, start_at: points[0].recorded_at, end_at: points.at(-1).recorded_at, observed_at: now.toISOString(), stale: false } : null;
     }
     const item = UNIVERSE.find(row => row.symbol === normalizedSymbol);
     if (!item || !HISTORY_RANGES[range]) return null;
@@ -107,7 +108,7 @@ function universeHistory(symbol, range, nowValue = new Date()) {
     const base = basePrice(item.symbol);
     const points = replayed || series(base, normalizedSymbol, range, now, 'price')
         .map(({ price, recorded_at }) => ({ price, recorded_at }));
-    return { demo_mode: true, points, start_at: points[0].recorded_at, end_at: points[points.length - 1].recorded_at, observed_at: now.toISOString(), stale: false };
+    return { demo_mode: true, source: 'simulated', points, start_at: points[0].recorded_at, end_at: points[points.length - 1].recorded_at, observed_at: now.toISOString(), stale: false };
 }
 
 // Demo account history in the same shape as the recorded snapshots: one close per day, plus

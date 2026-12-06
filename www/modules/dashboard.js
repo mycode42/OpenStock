@@ -33,6 +33,7 @@ function formatPriceChange(currentPrice, buyInPrice) {
 
 function liveQuoteSourceLabel(source) {
     if (source === 'demo') return 'Simulated market data';
+    if (source === 'demo_yfinance') return 'Yahoo Finance historical data';
     if (String(source || '').startsWith('alpaca_')) return `Alpaca ${String(source).split('_')[1]?.toUpperCase()} quotes`;
     return 'Alpaca market data';
 }
@@ -122,7 +123,7 @@ function renderDashboard() {
     // and card.
     const monitoredStocks = monitoredStockList(stockList());
     const currency = 'USD';
-    const demoMode = monitoredStocks.some(stock => stock.market_data?.source === 'demo');
+    const demoMode = monitoredStocks.some(stock => String(stock.market_data?.source || '').startsWith('demo'));
     let ownedCount = 0;
     let enabledCount = 0;
     let triggerCount = 0;
@@ -168,7 +169,7 @@ function renderDashboard() {
     const emptyState = stockList().length
         ? '<div class="watchlist-empty-content"><span class="watchlist-empty-mark" aria-hidden="true">✓</span><div><strong>No stocks enabled</strong><p>Your added symbols remain in Configure. Enable one there to start monitoring.</p></div><a class="btn btn-secondary" href="#/config">Open Configure</a></div>'
         : '<div class="watchlist-empty-content"><span class="watchlist-empty-mark" aria-hidden="true">+</span><div><strong>Your watchlist is ready</strong><p>Add SPCX, ANT, or another stock you want to monitor.</p></div><a class="btn btn-secondary" href="#/config">Add a stock</a></div>';
-    container.innerHTML = `<header><h1>OpenStock</h1><p class="subtitle">Monitoring ${enabledCount} stocks · ${ownedCount} held · ${currency}${demoMode ? ' · Simulated data' : ''}</p></header><div id="ac"></div>${triggerCount ? `<div class="alert-box success">⚡ ${triggerCount} triggered/retired level(s)</div>` : ''}<div class="summary"><div class="summary-card"><div class="summary-label">Monitored</div><div class="summary-value">${enabledCount}/25</div></div><div class="summary-card"><div class="summary-label">Held</div><div class="summary-value">${ownedCount}</div></div><div class="summary-card"><div class="summary-label">Triggered levels</div><div class="summary-value">${triggerCount}</div></div></div><div class="last-update">Last: ${formatLocalDateTime(lastUpdate)} · Open a stock chart with mouse, keyboard focus, or a tap.</div>${monitoredStocks.length ? `<div class="stock-grid">${cards}</div>` : `<div class="card empty-state">${emptyState}</div>`}`;
+    container.innerHTML = `<header><h1>OpenStock</h1><p class="subtitle">Monitoring ${enabledCount} stocks · ${ownedCount} held · ${currency}${demoMode ? ' · Demo mode (market quotes may use Yahoo Finance; account activity is simulated)' : ''}</p></header><div id="ac"></div>${triggerCount ? `<div class="alert-box success">⚡ ${triggerCount} triggered/retired level(s)</div>` : ''}<div class="summary"><div class="summary-card"><div class="summary-label">Monitored</div><div class="summary-value">${enabledCount}/25</div></div><div class="summary-card"><div class="summary-label">Held</div><div class="summary-value">${ownedCount}</div></div><div class="summary-card"><div class="summary-label">Triggered levels</div><div class="summary-value">${triggerCount}</div></div></div><div class="last-update">Last: ${formatLocalDateTime(lastUpdate)} · Open a stock chart with mouse, keyboard focus, or a tap.</div>${monitoredStocks.length ? `<div class="stock-grid">${cards}</div>` : `<div class="card empty-state">${emptyState}</div>`}`;
     container.querySelectorAll('[data-alpaca-cancel-order]').forEach(button => button.addEventListener('click', async () => {
         button.disabled = true;
         const result = await af(`/alpaca/orders/${encodeURIComponent(button.dataset.alpacaCancelOrder)}/cancel`, { method: 'POST' });
