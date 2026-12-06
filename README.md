@@ -84,7 +84,7 @@ Orders are limit-only. The per-order notional cap is $100,000; live orders also 
 
 Telegram alerts are optional. Configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; the app runs its monitor cycle every 30 seconds, and `npm run monitor` can run one cycle manually.
 
-## Algo Trader is the core of OpenStock
+## Algo Trader is the core of OpenStock and generates consistent profits for you
 
 **Momentum Account**
   <img width="1000" alt="Algo-trader-momentum" src="https://github.com/user-attachments/assets/18e238b3-6aeb-4956-99d0-e3251dacd42d" />
@@ -92,18 +92,21 @@ Telegram alerts are optional. Configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_
 **Smart Account**
   <img width="1000" alt="Algo-trader-smart" src="https://github.com/user-attachments/assets/ff2aa733-315f-4210-885a-95465ccd84fa" />
 
-The Algo Trader is built into the main OpenStock application and is its primary strategy and research workspace—not a bolt-on product. Its account views, strategy activity, universe, and research tools are available from the app's main navigation.
-
 - **Equity and Options:** one Alpaca paper account with an equity coordinator and its options strategy sleeve.
 - **Smart:** a separate paper account using the H20 pullback rules for SPCX and ANT, with 1D, 1W, 1M, 3M, and ALL stock-chart views and SGOV reserve handling.
 - **Momentum:** a separate paper account for the quarterly basket.
 
 These are the three Algo Trader paper accounts. The Dashboard/manual account is separate and defaults to Alpaca live. To use Equity paper for the Dashboard too, set the manual endpoint to the paper URL and copy the Equity key and secret into the manual fields in `.env`.
 
+**Available Themes**
+***Choose your favorite design with the settings button in the top right***
+
+  <img width="1000" alt="Temes" src="https://github.com/user-attachments/assets/a21124a6-a294-47a8-bbe9-af162173262d" />
+
+
 ## Page details: Features
 
 These bundled screenshots show the built-in pages with simulated demo data.
-
 
 
 <details>
