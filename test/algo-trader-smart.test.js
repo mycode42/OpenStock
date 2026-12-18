@@ -77,6 +77,14 @@ test('a state file with decisions and an order fills activity, research history,
     decisions: [
       { date: '2026-11-16', state: 'flat', composite: 0.31, order: null, submitted: false },
       {
+        date: '2026-12-04', timestamp: '2026-12-04T14:50:00.000Z', state: 'cash', submitted: true,
+        order: { symbol: 'SGOV', side: 'sell', qty: '25', limit_price: '100.35' },
+      },
+      {
+        date: '2026-12-07', timestamp: '2026-12-07T14:50:00.000Z', state: 'cash', submitted: true,
+        order: { symbol: 'SGOV', side: 'buy', qty: '8', limit_price: '100.59' },
+      },
+      {
         date: '2026-11-17', state: 'long', composite: 0.66, submitted: true,
         order: { symbol: 'SPCX', side: 'buy', qty: '350', limit_price: '101.25' },
       },
@@ -110,10 +118,13 @@ test('a state file with decisions and an order fills activity, research history,
   assert.equal(payload.activity[0].side, 'buy');
   assert.equal(payload.activity[0].status, 'submitted');
   assert.match(payload.activity[0].detail, /limit 101\.25/);
+  assert.equal(payload.activity.some(item => item.kind === 'order' && item.at.startsWith('2026-12-04') && /\bSGOV\b/.test(item.title)), false);
+  assert.equal(payload.activity.some(item => item.kind === 'order' && item.at.startsWith('2026-12-07') && /\bSGOV\b/.test(item.title)), true);
   assert.ok(payload.activity.some(item => item.kind === 'signal' && item.status === 'flat'));
   assert.equal(payload.research.history[0].date, '2026-11-17');
   assert.equal(payload.research.history[0].status, 'submitted');
-  assert.equal(payload.research.history.length, 2);
+  assert.equal(payload.research.history.length, 4);
+  assert.ok(payload.research.history.some(item => item.order?.symbol === 'SGOV'));
   const compact = await buildSmartPayload(root, { includeHistory: false });
   assert.deepEqual(compact.performance.history, []);
   assert.equal(compact.performance.latest_snapshot.equity, 100000);

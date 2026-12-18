@@ -74,6 +74,11 @@ function smartActivity(decisions) {
             status: decision.state || 'flat',
         });
         if (decision.order) {
+            // Keep order history intact, but omit the redundant SGOV sweeps
+            // from Dec 4 only. Later SGOV and all SPCX orders remain visible.
+            const orderSymbol = String(decision.order.symbol || decision.symbol || '').trim().toUpperCase();
+            const orderDate = String(decision.date || at || '').slice(0, 10);
+            if (orderSymbol === SMART_SETTINGS.cash_reserve_proxy_symbol && orderDate === '2026-12-04') continue;
             rows.push({
                 kind: 'order',
                 side: String(decision.order.side || '').toLowerCase(),

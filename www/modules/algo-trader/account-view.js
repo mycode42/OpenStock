@@ -356,7 +356,7 @@ export function renderAccountPage({ mode, snapshot, settings, range, activityPag
         : 'No recent scans, signals or order journal entries are available.';
     const activityDescription = demoMode
         ? (isSmart ? 'Example buy and sell orders only; no orders are sent' : 'All entries shown here are simulated')
-        : (isSmart ? 'Buy and sell orders from the Smart paper account' : 'Entries are read from the Algo state and trade journal');
+        : (isSmart ? 'Smart paper orders, with redundant historical SGOV sweeps omitted' : 'Entries are read from the Algo state and trade journal');
     const activityRows = activities.length
         ? `<ol class="algo-activity-list">${visibleActivities.map(item => `<li class="algo-activity-item"><span class="algo-activity-icon ${escapeHtml(item.kind)}" aria-hidden="true">${activityIcon(item.kind)}</span><div class="algo-activity-content"><div class="algo-activity-title"><strong>${escapeHtml(item.title)}</strong><time>${escapeHtml(timeOnly(item.at))}</time></div><p>${escapeHtml(item.detail || '')}</p><span class="algo-activity-tag ${statusClass(item.status)}">${escapeHtml(item.status || item.kind)}</span></div></li>`).join('')}</ol>`
         : `<div class="algo-empty">${emptyActivityLabel}</div>`;
