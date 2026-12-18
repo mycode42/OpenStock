@@ -116,6 +116,18 @@ CREATE TABLE IF NOT EXISTS options_history_liquidity (
 );
 CREATE INDEX IF NOT EXISTS options_history_liquidity_date_idx
     ON options_history_liquidity(session_date);
+CREATE TABLE IF NOT EXISTS options_history_volume_finalization (
+    snapshot_id INTEGER PRIMARY KEY REFERENCES options_history_snapshot(snapshot_id) ON DELETE CASCADE,
+    underlying TEXT NOT NULL,
+    session_date TEXT NOT NULL,
+    source_row_sha256 TEXT NOT NULL,
+    contract_count INTEGER NOT NULL,
+    bars_found INTEGER NOT NULL,
+    zero_filled INTEGER NOT NULL,
+    finalized_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS options_history_volume_finalization_date_idx
+    ON options_history_volume_finalization(session_date, underlying);
 CREATE TABLE IF NOT EXISTS options_automation_checkpoint (
     run_id TEXT PRIMARY KEY,
     config_sha256 TEXT NOT NULL,
@@ -173,6 +185,13 @@ AFTER DELETE ON options_history_snapshot BEGIN
 END;
 CREATE TRIGGER IF NOT EXISTS options_history_contract_track_insert
 AFTER INSERT ON options_history_contract BEGIN
+    INSERT INTO options_history_version(underlying, version)
+    SELECT underlying, 1 FROM options_history_snapshot WHERE snapshot_id = NEW.snapshot_id AND true
+    ON CONFLICT(underlying) DO UPDATE SET version = version + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS options_history_contract_track_volume_update
+AFTER UPDATE OF volume ON options_history_contract
+WHEN OLD.volume IS NOT NEW.volume BEGIN
     INSERT INTO options_history_version(underlying, version)
     SELECT underlying, 1 FROM options_history_snapshot WHERE snapshot_id = NEW.snapshot_id AND true
     ON CONFLICT(underlying) DO UPDATE SET version = version + 1;
@@ -464,6 +483,122 @@ class OptionsHistoryStore:
                 ),
             )
             connection.commit()
+
+    def pending_alpaca_volume_snapshots(
+        self, *, start_date: str, end_date: str,
+    ) -> list[dict]:
+        """Return active Alpaca daily-close snapshots not finalized for their current payload."""
+        if end_date < start_date:
+            raise ValueError("volume-finalization end date must not precede start date")
+        with closing(self._connect()) as connection:
+            connection.row_factory = sqlite3.Row
+            rows = connection.execute("""
+                SELECT s.snapshot_id, s.underlying, s.session_date, s.row_sha256, s.spot
+                FROM options_history_snapshot AS s
+                JOIN options_history_active_source AS a ON a.source_id=s.source_id
+                JOIN options_history_source AS src ON src.source_id=s.source_id
+                LEFT JOIN options_history_volume_finalization AS f
+                    ON f.snapshot_id=s.snapshot_id AND f.source_row_sha256=s.row_sha256
+                WHERE src.source_kind='alpaca' AND s.phase='daily_close'
+                  AND s.session_date>=? AND s.session_date<=?
+                  AND f.snapshot_id IS NULL
+                ORDER BY s.session_date, s.underlying
+            """, (start_date, end_date)).fetchall()
+        return [dict(row) for row in rows]
+
+    def option_contracts_for_snapshot(self, snapshot_id: int) -> list[str]:
+        """Return the captured contract symbols that a close-volume request must cover."""
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT contract_symbol FROM options_history_contract "
+                "WHERE snapshot_id=? ORDER BY contract_symbol", (int(snapshot_id),),
+            ).fetchall()
+        return [str(row[0]).upper() for row in rows]
+
+    def finalize_alpaca_option_volumes(
+        self, *, snapshot_id: int, source_row_sha256: str,
+        volumes: dict[str, int], bars_found: int,
+    ) -> dict:
+        """Atomically replace intraday volumes, recompute liquidity, and mark the snapshot done."""
+        if not isinstance(volumes, dict) or not volumes:
+            raise ValueError("finalized option volumes must cover at least one contract")
+        normalized: dict[str, int] = {}
+        for raw_symbol, raw_volume in volumes.items():
+            symbol = str(raw_symbol).strip().upper()
+            if not symbol or isinstance(raw_volume, bool):
+                raise ValueError("finalized option volume symbols and values must be valid")
+            volume = _integer_or_none(raw_volume, field="finalized contract volume")
+            if volume is None or symbol in normalized:
+                raise ValueError("finalized option volumes must be unique non-negative integers")
+            normalized[symbol] = volume
+        if not 0 <= int(bars_found) <= len(normalized):
+            raise ValueError("bar count must be within the finalized contract count")
+
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.row_factory = sqlite3.Row
+            snapshot = connection.execute("""
+                SELECT s.underlying, s.session_date, s.phase, s.row_sha256, s.spot
+                FROM options_history_snapshot AS s
+                JOIN options_history_active_source AS a ON a.source_id=s.source_id
+                JOIN options_history_source AS src ON src.source_id=s.source_id
+                WHERE s.snapshot_id=? AND src.source_kind='alpaca' AND a.source_id=s.source_id
+            """, (int(snapshot_id),)).fetchone()
+            if snapshot is None or snapshot[2] != "daily_close":
+                connection.rollback()
+                raise ValueError("volume finalization target is not an active Alpaca daily-close snapshot")
+            if str(snapshot[3]) != str(source_row_sha256):
+                connection.rollback()
+                raise RuntimeError("snapshot changed during volume finalization; retry from the current capture")
+
+            existing = {str(row[0]).upper() for row in connection.execute(
+                "SELECT contract_symbol FROM options_history_contract WHERE snapshot_id=?",
+                (int(snapshot_id),),
+            )}
+            if existing != set(normalized):
+                connection.rollback()
+                raise ValueError("finalized volumes do not exactly cover the captured contract set")
+
+            connection.executemany(
+                "UPDATE options_history_contract SET volume=? WHERE snapshot_id=? AND contract_symbol=?",
+                [(volume, int(snapshot_id), symbol) for symbol, volume in normalized.items()],
+            )
+            contracts = [dict(row) for row in connection.execute("""
+                SELECT expiration_date, strike, bid, ask, volume, open_interest
+                FROM options_history_contract WHERE snapshot_id=?
+            """, (int(snapshot_id),)).fetchall()]
+            liquidity = _snapshot_liquidity(
+                contracts, spot=float(snapshot[4]), session=str(snapshot[1]),
+            )
+            connection.execute("""
+                UPDATE options_history_liquidity
+                SET option_volume_60d=?, option_volume_coverage=?
+                WHERE snapshot_id=?
+            """, (liquidity["option_volume_60d"], liquidity["option_volume_coverage"], int(snapshot_id)))
+            zero_filled = len(normalized) - int(bars_found)
+            finalized_at = datetime.now(timezone.utc).isoformat()
+            connection.execute("""
+                INSERT INTO options_history_volume_finalization
+                    (snapshot_id, underlying, session_date, source_row_sha256,
+                     contract_count, bars_found, zero_filled, finalized_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(snapshot_id) DO UPDATE SET
+                    underlying=excluded.underlying, session_date=excluded.session_date,
+                    source_row_sha256=excluded.source_row_sha256,
+                    contract_count=excluded.contract_count, bars_found=excluded.bars_found,
+                    zero_filled=excluded.zero_filled, finalized_at=excluded.finalized_at
+            """, (
+                int(snapshot_id), str(snapshot[0]), str(snapshot[1]), str(source_row_sha256),
+                len(normalized), int(bars_found), zero_filled, finalized_at,
+            ))
+            connection.commit()
+        return {
+            "snapshot_id": int(snapshot_id), "underlying": str(snapshot[0]),
+            "session_date": str(snapshot[1]), "contract_count": len(normalized),
+            "bars_found": int(bars_found), "zero_filled": zero_filled,
+            "option_volume_60d": liquidity["option_volume_60d"],
+            "option_volume_coverage": liquidity["option_volume_coverage"],
+        }
 
     def latest_eligible_snapshot(self) -> dict | None:
         """Return the most recent selector run, or None before the first run."""

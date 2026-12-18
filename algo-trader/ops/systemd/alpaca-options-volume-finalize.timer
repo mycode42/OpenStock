@@ -1,0 +1,10 @@
+# Retry/resume the volume-only job hourly after the regular session close.
+[Unit]
+Description=Hourly Alpaca option-volume finalization and recovery
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 16..23:15:00 America/New_York
+Unit=alpaca-options-volume-finalize.service
+
+[Install]
+WantedBy=timers.target

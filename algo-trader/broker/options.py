@@ -108,6 +108,52 @@ class OptionsPaperClient:
             raise ValueError("Alpaca option snapshots response is malformed")
         return rows
 
+    def option_daily_bars(
+        self, symbols: list[str], *, start: date, end: date, limit: int = 10000,
+    ) -> dict[str, list[dict]]:
+        """Fetch complete, paginated 1-day bars for up to 100 option contracts."""
+        normalized = list(dict.fromkeys(str(symbol).strip().upper() for symbol in symbols if str(symbol).strip()))
+        if not normalized:
+            return {}
+        if len(normalized) > 100:
+            raise ValueError("Alpaca option bars accept at most 100 symbols per request")
+        if end < start:
+            raise ValueError("option bar end date must not precede start date")
+        if not 1 <= int(limit) <= 10000:
+            raise ValueError("option bar page limit must be between 1 and 10000")
+
+        params = {
+            "symbols": ",".join(normalized), "timeframe": "1Day",
+            "start": start.isoformat(), "end": end.isoformat(),
+            "limit": int(limit), "sort": "asc",
+        }
+        output: dict[str, list[dict]] = {}
+        page_token = None
+        seen_tokens = set()
+        for _ in range(1000):
+            request_params = dict(params)
+            if page_token:
+                request_params["page_token"] = page_token
+            payload = self._get(DATA_BASE, "v1beta1/options/bars", params=request_params)
+            if not isinstance(payload, dict) or not isinstance(payload.get("bars"), dict):
+                raise ValueError("Alpaca option bars response is malformed")
+            for raw_symbol, rows in payload["bars"].items():
+                symbol = str(raw_symbol).strip().upper()
+                if symbol not in normalized or not isinstance(rows, list):
+                    raise ValueError("Alpaca option bars response contains an unexpected symbol or malformed rows")
+                if any(not isinstance(row, dict) for row in rows):
+                    raise ValueError("Alpaca option bars response contains a malformed bar")
+                output.setdefault(symbol, []).extend(rows)
+            next_token = payload.get("next_page_token")
+            if not next_token:
+                return output
+            next_token = str(next_token)
+            if next_token in seen_tokens:
+                raise RuntimeError("Alpaca option bars pagination repeated a page token")
+            seen_tokens.add(next_token)
+            page_token = next_token
+        raise RuntimeError("Alpaca option bars pagination exceeded 1000 pages")
+
     def underlying_price(self, symbol: str, *, max_age_seconds: int = 120) -> float:
         payload = self._get(
             DATA_BASE, f"v2/stocks/{symbol.upper()}/quotes/latest",

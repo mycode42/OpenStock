@@ -1,0 +1,23 @@
+# Read-only Alpaca market-data reconciliation; writes only the local research history DB.
+[Unit]
+Description=Finalize Alpaca option daily volume for captured chains
+
+[Service]
+Type=oneshot
+TimeoutStartSec=12h
+WorkingDirectory={ROOT}
+EnvironmentFile={ENV_FILE}
+Environment=PYTHONUNBUFFERED=1
+ExecCondition={PYTHON} {ROOT}/scripts/credential_gate.py --service alpaca-options-volume-finalize
+ExecStart={PYTHON} -m scripts.options.alpaca_daily_volume_finalize
+StandardOutput=journal
+StandardError=append:{ROOT}/data/algo/logs/alpaca-options-volume-finalize.log
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths={ROOT}/data /run/lock
+
+[Install]
+WantedBy=default.target

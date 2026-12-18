@@ -272,7 +272,6 @@ def capture_symbol(
     for option_symbol, contract in symbol_by_contract.items():
         raw = snapshots.get(option_symbol) or snapshots.get(option_symbol.lower()) or {}
         quote = raw.get("latestQuote") or raw.get("latest_quote") or raw.get("quote") or {}
-        daily_bar = raw.get("dailyBar") or raw.get("daily_bar") or raw.get("day") or {}
         try:
             quote_at = parse_timestamp(quote.get("t"), context=f"{option_symbol} quote")
             bid, ask = _number(quote.get("bp")), _number(quote.get("ap"))
@@ -301,7 +300,9 @@ def capture_symbol(
             "tradable": bool(contract.get("tradable", True)),
             "open_interest": _open_interest(contract),
             "open_interest_date": contract.get("open_interest_date"),
-            "volume": _nonnegative_int(daily_bar.get("v", daily_bar.get("volume"))),
+            # This is a pre-close quote capture. Final volume is filled by the
+            # post-close historical-bars job; do not treat snapshot data as EOD.
+            "volume": None,
             "bid": bid,
             "ask": ask,
             "quote_at": quote_at.isoformat(),

@@ -109,7 +109,7 @@ case "$(uname -s)" in
         poetry run python scripts/install_units.py
         systemctl --user daemon-reload
         systemctl --user enable equity.service options.service
-        systemctl --user enable smart.timer momentum-paper.timer health.timer equity-research.timer options-history-capture.timer alpaca-equity-history-backfill.timer rotate-logs.timer
+        systemctl --user enable smart.timer momentum-paper.timer health.timer equity-research.timer options-history-capture.timer alpaca-options-volume-finalize.timer alpaca-equity-history-backfill.timer rotate-logs.timer
         if [[ "${OPENSTOCK_ENABLE_LLM_TIMERS:-}" == "1" ]]; then
             systemctl --user enable llm-driven.timer llm-digest.timer
         fi
@@ -123,7 +123,7 @@ case "$(uname -s)" in
                 systemctl --user start "$unit"
             fi
         done
-        systemctl --user start smart.timer momentum-paper.timer health.timer equity-research.timer options-history-capture.timer rotate-logs.timer
+        systemctl --user start smart.timer momentum-paper.timer health.timer equity-research.timer options-history-capture.timer alpaca-options-volume-finalize.timer rotate-logs.timer
         systemctl --user start smart.service
         systemctl --user start alpaca-equity-history-backfill.timer
         systemctl --user start --no-block alpaca-equity-history-backfill.service
@@ -133,7 +133,7 @@ case "$(uname -s)" in
         if [[ "${OPENSTOCK_ENABLE_THETA_TIMER:-}" == "1" ]]; then
             systemctl --user start theta-pipeline.timer
         fi
-        for unit in equity.service options.service smart.timer momentum-paper.timer health.timer equity-research.timer options-history-capture.timer alpaca-equity-history-backfill.timer rotate-logs.timer; do
+        for unit in equity.service options.service smart.timer momentum-paper.timer health.timer equity-research.timer options-history-capture.timer alpaca-options-volume-finalize.timer alpaca-equity-history-backfill.timer rotate-logs.timer; do
             if ! systemctl --user is-active --quiet "$unit"; then
                 echo "error: Algo Trader unit did not become active: $unit" >&2
                 systemctl --user status --no-pager "$unit" >&2 || true
