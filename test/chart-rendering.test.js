@@ -7,6 +7,22 @@ const { pathToFileURL } = require('node:url');
 
 const root = path.resolve(__dirname, '..');
 
+test('chart artwork and axis labels are not text-selectable, while controls stay outside the rule', () => {
+    const styles = fs.readFileSync(path.join(root, 'www/styles.css'), 'utf8');
+    const start = styles.indexOf('/* Prevent selecting chart artwork and axis labels without affecting controls or readouts. */');
+    const end = styles.indexOf('.chart-hit-area{', start);
+    assert.ok(start >= 0 && end > start, 'shared chart selection rule exists');
+    const rule = styles.slice(start, end);
+    for (const selector of [
+        '.interactive-line-chart', '.history-prices', '.history-dates',
+        '.journal-equity-chart', '.algo-kpi-spark', '.journal-kpi-sparkline', '.journal-kpi-ring'
+    ]) assert.ok(rule.includes(selector), selector + ' is covered');
+    assert.match(rule, /-webkit-user-select:\s*none/);
+    assert.match(rule, /user-select:\s*none/);
+    assert.match(rule, /-webkit-touch-callout:\s*none/);
+    assert.doesNotMatch(rule, /\.history-range|\.history-meta|\.history-change/);
+});
+
 test('responsive charts stretch their SVG interaction plane to the full visible width', () => {
     const source = fs.readFileSync(path.join(root, 'www/modules/charts.js'), 'utf8');
     assert.match(source, /viewBox="0 0 \$\{width\} \$\{height\}" preserveAspectRatio="none"/);
