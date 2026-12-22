@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 DEFAULT_CONFIG_PATH = Path(__file__).with_name("config.default.json")
+RUNTIME_CONFIG_PATH = Path(__file__).resolve().parents[1] / "data" / "options-config.json"
 
 
 def _merge(base: dict, override: dict) -> dict:
@@ -23,10 +24,11 @@ def _merge(base: dict, override: dict) -> dict:
 
 
 def load_options_config(path: str | Path | None = None) -> dict:
-    """Load packaged defaults, then a user JSON file and supported env overrides."""
+    """Load packaged defaults, then the runtime overlay or an explicit JSON file, then env overrides."""
     config = json.loads(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8"))
-    if path and Path(path).exists():
-        override = json.loads(Path(path).read_text(encoding="utf-8"))
+    overlay_path = Path(path) if path else RUNTIME_CONFIG_PATH
+    if overlay_path.exists():
+        override = json.loads(overlay_path.read_text(encoding="utf-8"))
         if not isinstance(override, dict):
             raise ValueError("options config must be a JSON object")
         config = _merge(config, override)
@@ -219,4 +221,4 @@ def load_options_config(path: str | Path | None = None) -> dict:
     return config
 
 
-__all__ = ["DEFAULT_CONFIG_PATH", "load_options_config"]
+__all__ = ["DEFAULT_CONFIG_PATH", "RUNTIME_CONFIG_PATH", "load_options_config"]

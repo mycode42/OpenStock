@@ -355,8 +355,18 @@ def refresh_active_parameter_profile() -> dict:
     from portfolio.config import get_algo_configuration
 
     settings_strategies = get_algo_configuration().get("strategies", {})
-    # Keys the settings file owns: the position target, and the swing mean-reversion filters the lab can change.
-    settings_owned = ("max_position_pct", "slope_mode", "regime_filter", "efficiency_ratio_max", "max_reference_slope_pct", "slope_volatility_multiple")
+    # Keys the settings file owns: sizing/risk values, swing filters, and weekly/intraday signal values the lab can apply.
+    settings_owned = (
+        "max_position_pct", "risk_multiplier", "hard_stop_pct", "trailing_stop_pct", "trailing_activation_pct",
+        "slope_mode", "regime_filter", "efficiency_ratio_max", "max_reference_slope_pct", "slope_volatility_multiple",
+        "fast_period", "slow_period", "lookback", "minimum_return", "minimum_volume_ratio",
+        "reference_bars", "minimum_dip_pct", "minimum_bounce_pct", "minimum_rip_pct", "minimum_fade_pct",
+        "slope_lookback_bars", "higher_low_bars", "lower_high_bars",
+    )
+    integer_keys = {
+        "fast_period", "slow_period", "lookback", "reference_bars", "slope_lookback_bars",
+        "higher_low_bars", "lower_high_bars",
+    }
     for strategy, values in effective.items():
         block = settings_strategies.get(strategy) or {}
         for key in settings_owned:
@@ -365,7 +375,9 @@ def refresh_active_parameter_profile() -> dict:
             value = block[key]
             if isinstance(value, bool):
                 continue
-            if isinstance(value, (int, float)) and key != "slope_mode" and key != "regime_filter":
+            if key in integer_keys and isinstance(value, (int, float)) and not isinstance(value, bool):
+                values[key] = int(value)
+            elif isinstance(value, (int, float)) and key != "slope_mode" and key != "regime_filter":
                 values[key] = float(value)
             elif isinstance(value, str) and key in ("slope_mode", "regime_filter"):
                 values[key] = value

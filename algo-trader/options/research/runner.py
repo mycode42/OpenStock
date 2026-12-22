@@ -24,7 +24,7 @@ from options.research.dataset import load_options_research_dataset
 from options.research.reporting import write_research_report
 from options.research.strategy_configuration import fixed_strategy_configuration
 from options.research.simulator import simulate_options_strategy
-from options.research.strategy_factory import live_defaults
+from options.config import DEFAULT_CONFIG_PATH, RUNTIME_CONFIG_PATH, load_options_config
 from options.research.validation import make_purged_walk_forward
 from runtime.atomic import atomic_write_json
 from runtime.paths import ROOT
@@ -333,8 +333,8 @@ def run_research(
     underlying = str(underlying or research_config.get("underlying", "SPY")).strip().upper()
     if not underlying or not underlying.replace(".", "").isalnum():
         raise ValueError("underlying must be a non-empty ticker symbol")
-    live_config_path = Path(__file__).resolve().parents[1] / "config.default.json"
-    base_config = live_defaults(live_config_path)
+    live_config_path = RUNTIME_CONFIG_PATH if RUNTIME_CONFIG_PATH.exists() else DEFAULT_CONFIG_PATH
+    base_config = load_options_config()
     base_config_digest = hashlib.sha256(live_config_path.read_bytes()).hexdigest()
     strategy_configuration = fixed_strategy_configuration(
         strategy, base_config,

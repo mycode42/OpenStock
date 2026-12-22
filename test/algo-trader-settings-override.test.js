@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
-const { loadSettings, writeSettings } = require('../server/algo-trader/settings');
+const { equityDefaultsPath, equityRuntimePath, loadSettings, writeSettings } = require('../server/algo-trader/settings');
 
 const REPO = path.resolve(__dirname, '..', 'algo-trader');
 
@@ -18,9 +18,9 @@ async function fixtureRoot(t) {
     return root;
 }
 
-test('the live settings are the fixed defaults file, and a write replaces it in full', async t => {
+test('live settings fall back to the tracked defaults, and a write goes to the untracked runtime file', async t => {
     const root = await fixtureRoot(t);
-    const defaults = JSON.parse(await fs.readFile(path.join(root, 'portfolio', 'algo-strategy-config.default.json'), 'utf8'));
+    const defaults = JSON.parse(await fs.readFile(equityDefaultsPath(root), 'utf8'));
     const loaded = await loadSettings(root);
     assert.deepEqual(loaded, defaults);
 
@@ -28,7 +28,22 @@ test('the live settings are the fixed defaults file, and a write replaces it in 
     changed.strategies.swing_llm_driven.minimum_confidence = 81;
     await writeSettings(root, changed);
 
-    const onDisk = JSON.parse(await fs.readFile(path.join(root, 'portfolio', 'algo-strategy-config.default.json'), 'utf8'));
-    assert.deepEqual(onDisk, changed);
-    await assert.rejects(fs.access(path.join(root, 'data', 'algo-strategy-config.json')));
+    const tracked = JSON.parse(await fs.readFile(equityDefaultsPath(root), 'utf8'));
+    assert.deepEqual(tracked, defaults);
+    const runtime = JSON.parse(await fs.readFile(equityRuntimePath(root), 'utf8'));
+    assert.deepEqual(runtime, changed);
+    assert.deepEqual(await loadSettings(root), changed);
+});
+
+test('an older apply that edited the tracked defaults file is copied into the runtime overlay once', async t => {
+    const root = await fixtureRoot(t);
+    const defaults = JSON.parse(await fs.readFile(equityDefaultsPath(root), 'utf8'));
+    const edited = structuredClone(defaults);
+    edited.strategies.swing_momentum.max_position_pct = 0.03;
+    await fs.writeFile(equityDefaultsPath(root), `${JSON.stringify(edited, null, 2)}\n`);
+
+    const loaded = await loadSettings(root);
+    assert.equal(loaded.strategies.swing_momentum.max_position_pct, 0.03);
+    const runtime = JSON.parse(await fs.readFile(equityRuntimePath(root), 'utf8'));
+    assert.equal(runtime.strategies.swing_momentum.max_position_pct, 0.03);
 });

@@ -1,8 +1,52 @@
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const { evaluateRules, loadRules } = require('./settings-rules');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 const { finite, readJson, safeObject } = require('./io');
+
+function equityDefaultsPath(root) {
+    return path.join(root, 'portfolio', 'algo-strategy-config.default.json');
+}
+
+function equityRuntimePath(root) {
+    return path.join(root, 'data', 'algo-strategy-config.json');
+}
+
+function optionsDefaultsPath(root) {
+    return path.join(root, 'options', 'config.default.json');
+}
+
+function optionsRuntimePath(root) {
+    return path.join(root, 'data', 'options-config.json');
+}
+
+async function fileExists(file) {
+    try {
+        await fs.access(file);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+// Older applies wrote the tracked defaults file. Copy that live snapshot once so a later git pull
+// can restore the committed defaults without dropping applied values.
+async function migrateRuntimeFile(runtimePath, trackedPath) {
+    if (await fileExists(runtimePath)) return;
+    if (!(await fileExists(trackedPath))) return;
+    await fs.mkdir(path.dirname(runtimePath), { recursive: true, mode: 0o700 });
+    // Copy via a temp file so a concurrent reader never sees a half-written runtime overlay.
+    const temporary = `${runtimePath}.${process.pid}.${randomUUID()}.migrate`;
+    try {
+        await fs.copyFile(trackedPath, temporary);
+        await fs.rename(temporary, runtimePath);
+    } catch (error) {
+        await fs.rm(temporary, { force: true });
+        if (await fileExists(runtimePath)) return;
+        throw error;
+    }
+}
 
 function validateSettings(value, defaults, rules) {
     if (!defaults || typeof defaults !== 'object') throw new Error('Algo default settings must be loaded before validating settings');
@@ -13,15 +57,18 @@ function validateSettings(value, defaults, rules) {
     return settings;
 }
 
-// The live Algo configuration is the committed defaults file. Research apply writes to it directly.
+// Live Algo configuration is the committed defaults file plus an untracked runtime overlay under data/.
 async function loadSettings(root) {
-    const defaults = await readJson(path.join(root, 'portfolio', 'algo-strategy-config.default.json'));
+    const defaults = await readJson(equityDefaultsPath(root));
+    await migrateRuntimeFile(equityRuntimePath(root), equityDefaultsPath(root));
+    const runtime = await readJson(equityRuntimePath(root), { optional: true });
     const rules = await loadRules(root);
-    return validateSettings({}, defaults, rules);
+    return validateSettings(runtime || {}, defaults, rules);
 }
 
 async function writeSettings(root, settings) {
-    const destination = path.join(root, 'portfolio', 'algo-strategy-config.default.json');
+    const destination = equityRuntimePath(root);
+    await fs.mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
     const directory = path.dirname(destination);
     const temporary = path.join(directory, `.algo-strategy-config.${process.pid}.${randomUUID()}.tmp`);
     try {
@@ -109,24 +156,27 @@ function validateOptionsConfig(config) {
 }
 
 function optionsConfigPath(root) {
-    return path.join(root, 'options', 'config.default.json');
+    const runtime = optionsRuntimePath(root);
+    return fsSync.existsSync(runtime) ? runtime : optionsDefaultsPath(root);
 }
 
 async function loadOptionsSettings(root) {
-    const defaults = await readJson(optionsConfigPath(root));
-    const settings = mergeConfig(defaults, {});
+    const defaults = await readJson(optionsDefaultsPath(root));
+    await migrateRuntimeFile(optionsRuntimePath(root), optionsDefaultsPath(root));
+    const runtime = await readJson(optionsRuntimePath(root), { optional: true });
+    const settings = mergeConfig(defaults, runtime || {});
     if (process.env.ALPACA_OPTIONS_FEED) settings.market_data_feed = process.env.ALPACA_OPTIONS_FEED.trim().toLowerCase();
     validateConfigShape(settings, defaults);
     return validateOptionsConfig(settings);
 }
 
 async function writeOptionsSettings(root, settings) {
-    const defaults = await readJson(path.join(root, 'options', 'config.default.json'));
-    const current = await readJson(optionsConfigPath(root), { optional: true }) || {};
+    const defaults = await readJson(optionsDefaultsPath(root));
+    const current = await readJson(optionsRuntimePath(root), { optional: true }) || {};
     const merged = mergeConfig(mergeConfig(defaults, current), settings);
     validateConfigShape(merged, defaults);
     validateOptionsConfig(merged);
-    const destination = optionsConfigPath(root);
+    const destination = optionsRuntimePath(root);
     await fs.mkdir(path.dirname(destination), { recursive: true, mode: 0o700 });
     const temporary = `${destination}.${process.pid}.${randomUUID()}.tmp`;
     try {
@@ -152,6 +202,10 @@ module.exports = {
     validateConfigShape,
     validateOptionsConfig,
     optionsConfigPath,
+    optionsDefaultsPath,
+    optionsRuntimePath,
+    equityDefaultsPath,
+    equityRuntimePath,
     loadOptionsSettings,
     writeOptionsSettings,
 };

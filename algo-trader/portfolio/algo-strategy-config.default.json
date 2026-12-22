@@ -277,7 +277,9 @@
       "minimum_hold_minutes": 0,
       "cooldown_minutes": 7200,
       "horizon": "weekly",
-      "bar_interval": "1Hour"
+      "bar_interval": "1Hour",
+      "fast_period": 35,
+      "slow_period": 140
     },
     "weekly_momentum": {
       "enabled": true,
@@ -300,7 +302,10 @@
       "minimum_hold_minutes": 0,
       "cooldown_minutes": 7200,
       "horizon": "weekly",
-      "bar_interval": "1Hour"
+      "bar_interval": "1Hour",
+      "lookback": 70,
+      "minimum_return": 0.03,
+      "minimum_volume_ratio": 1.2
     },
     "weekly_mean_reversion": {
       "enabled": true,
@@ -323,7 +328,17 @@
       "minimum_hold_minutes": 0,
       "cooldown_minutes": 7200,
       "horizon": "weekly",
-      "bar_interval": "1Hour"
+      "bar_interval": "1Hour",
+      "reference_bars": 70,
+      "minimum_dip_pct": 0.03,
+      "minimum_bounce_pct": 0.003,
+      "max_reference_slope_pct": 0.02,
+      "regime_filter": "none",
+      "efficiency_ratio_max": 0.35,
+      "slope_lookback_bars": 35,
+      "minimum_rip_pct": 0.03,
+      "minimum_fade_pct": 0.003,
+      "higher_low_bars": 1
     }
   },
   "execution": {

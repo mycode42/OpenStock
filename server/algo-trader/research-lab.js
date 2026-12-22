@@ -9,7 +9,7 @@ const { algoPythonCommand } = require('./python');
 const { promisify } = require('node:util');
 const execFileAsync = promisify(execFile);
 const { readJson } = require('./io');
-const { loadOptionsSettings, loadSettings, mergeConfig, optionsConfigPath, validateConfigShape, validateOptionsConfig } = require('./settings');
+const { loadOptionsSettings, loadSettings, mergeConfig, validateConfigShape, validateOptionsConfig } = require('./settings');
 const { loadRules } = require('./settings-rules');
 const { validateSettings, writeSettings } = require('./settings');
 
@@ -897,7 +897,9 @@ class ResearchLab {
     async promote(strategy, profileName) {
         const preview = await this.promotePreview(strategy, profileName);
         const parameters = await this.profileParameters(strategy, profileName);
-        const overridePath = optionsConfigPath(this.root);
+        await loadOptionsSettings(this.root);
+        const { optionsRuntimePath } = require('./settings');
+        const overridePath = optionsRuntimePath(this.root);
         const override = await readJsonFile(overridePath, {});
         const section = { ...(override[strategy] || {}) };
         const previous = Object.fromEntries(Object.keys(parameters).map(key => [key, key in section
@@ -966,13 +968,18 @@ class ResearchLab {
         if (!preview.changes) throw new LabError('the plan changes nothing from the live equity values', 409);
         await this.checkProfileRanges(Object.fromEntries(preview.strategies.map(item => [item.strategy, item.parameters])));
         const settings = await loadSettings(this.root);
-        const defaults = await readJson(path.join(this.root, 'portfolio', 'algo-strategy-config.default.json'));
-        const overridePath = path.join(this.root, 'portfolio', 'algo-strategy-config.default.json');
+        const { equityDefaultsPath, equityRuntimePath } = require('./settings');
+        const defaults = await readJson(equityDefaultsPath(this.root));
+        const overridePath = equityRuntimePath(this.root);
         const previousOverride = await readJsonFile(overridePath, null);
         const next = structuredClone(settings);
         for (const item of preview.strategies) next.strategies[item.strategy] = { ...next.strategies[item.strategy], ...item.parameters };
         // Refuses the whole change if any value breaks the settings rules, so nothing half-applies.
-        validateSettings(next, defaults, await loadRules(this.root));
+        try {
+            validateSettings(next, defaults, await loadRules(this.root));
+        } catch (error) {
+            throw new LabError(error.message, 400);
+        }
         await writeSettings(this.root, next);
         // What the apply left in the override file, so a later rollback can tell whether anything was edited since.
         const appliedOverride = await readJsonFile(overridePath, null);
@@ -991,7 +998,8 @@ class ResearchLab {
         const data = await readJsonFile(file, { entries: [] });
         const target = [...data.entries].reverse().find(item => item.action === 'apply_plan' && !item.rolled_back_at);
         if (!target) throw new LabError('there is no applied equity plan to roll back', 409);
-        const overridePath = path.join(this.root, 'portfolio', 'algo-strategy-config.default.json');
+        const { equityRuntimePath } = require('./settings');
+        const overridePath = equityRuntimePath(this.root);
         // Rolling back restores the whole file, so any edit made after the apply would be lost. Refuse unless forced.
         if (!force) {
             if (target.applied_override === undefined) {
@@ -1027,12 +1035,14 @@ class ResearchLab {
     async optionsPlanApply() {
         const preview = await this.optionsPlanPreview();
         if (!preview.changes) throw new LabError('the plan changes nothing from the live options values', 409);
-        const overridePath = optionsConfigPath(this.root);
+        await loadOptionsSettings(this.root);
+        const { optionsRuntimePath, optionsDefaultsPath } = require('./settings');
+        const overridePath = optionsRuntimePath(this.root);
         const previousOverride = await readJsonFile(overridePath, null);
         const override = previousOverride || {};
         const next = { ...override };
         for (const item of preview.strategies) next[item.strategy] = { ...(override[item.strategy] || {}), ...item.parameters };
-        const defaults = await readJson(path.join(this.root, 'options', 'config.default.json'));
+        const defaults = await readJson(optionsDefaultsPath(this.root));
         const merged = mergeConfig(defaults, next);
         // Refuses the whole change if any value breaks the options rules, so nothing half-applies.
         validateConfigShape(merged, defaults);
@@ -1052,7 +1062,8 @@ class ResearchLab {
         const data = await readJsonFile(file, { entries: [] });
         const target = [...data.entries].reverse().find(item => item.action === 'apply_plan' && !item.rolled_back_at);
         if (!target) throw new LabError('there is no applied options plan to roll back', 409);
-        const overridePath = optionsConfigPath(this.root);
+        const { optionsRuntimePath } = require('./settings');
+        const overridePath = optionsRuntimePath(this.root);
         if (target.previous_override === null) throw new LabError('no earlier settings snapshot was kept for this apply, so it cannot be rolled back', 409);
         await writeJsonAtomic(overridePath, target.previous_override);
         target.rolled_back_at = this.now().toISOString();
@@ -1103,7 +1114,9 @@ class ResearchLab {
         const entries = await this.history(strategy);
         const target = [...entries].reverse().find(item => item.action === 'promote' && !item.rolled_back_at);
         if (!target) throw new LabError(`nothing to roll back for ${strategy}`, 409);
-        const overridePath = optionsConfigPath(this.root);
+        await loadOptionsSettings(this.root);
+        const { optionsRuntimePath } = require('./settings');
+        const overridePath = optionsRuntimePath(this.root);
         const override = await readJsonFile(overridePath, {});
         const section = { ...(override[strategy] || {}) };
         for (const [key, info] of Object.entries(target.previous)) {
@@ -1195,7 +1208,7 @@ class ResearchLab {
 
 module.exports = {
     equityPresetParameters, equityProfileKeys, EQUITY_PRESET_NAMES,
-    EQUITY_STRATEGIES,
+    EQUITY_STRATEGIES, filledRules,
     LIMITS, parseLabEvents, replayProgress,
     LabError,
     OPTIONS_STRATEGIES,

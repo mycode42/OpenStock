@@ -152,7 +152,7 @@ test('options profiles accept supported strategy settings and refuse duplicates'
 
 test('promote writes the changed value into the fixed options file and rollback restores the previous state', async t => {
     const { root, meminfo } = fixtureRoot(t);
-    const { optionsConfigPath } = require('../server/algo-trader/settings');
+    const { loadOptionsSettings, optionsRuntimePath } = require('../server/algo-trader/settings');
     const lab = new ResearchLab({ root, meminfoPath: meminfo });
     await lab.saveProfile({ strategy: 'vrp', name: 'tight', parameters: { min_iv_minus_rv: 0.03 } });
     const preview = await lab.promotePreview('vrp', 'tight');
@@ -160,27 +160,30 @@ test('promote writes the changed value into the fixed options file and rollback 
     const defaults = JSON.parse(fs.readFileSync(path.join(root, 'options', 'config.default.json'), 'utf8'));
 
     await lab.promote('vrp', 'tight');
-    const applied = JSON.parse(fs.readFileSync(optionsConfigPath(root), 'utf8'));
+    const applied = JSON.parse(fs.readFileSync(optionsRuntimePath(root), 'utf8'));
     assert.equal(applied.vrp.min_iv_minus_rv, 0.03);
     assert.deepEqual({ ...applied, vrp: null }, { ...defaults, vrp: null });
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'options', 'config.default.json'), 'utf8')), defaults);
 
     await lab.rollback('vrp');
-    assert.deepEqual(JSON.parse(fs.readFileSync(optionsConfigPath(root), 'utf8')), defaults);
+    assert.equal((await loadOptionsSettings(root)).vrp.min_iv_minus_rv, defaults.vrp.min_iv_minus_rv);
     await assert.rejects(lab.rollback('vrp'), /nothing to roll back/);
 });
 
 test('promote keeps existing values and rollback puts them back', async t => {
     const { root, meminfo } = fixtureRoot(t);
-    const { optionsConfigPath } = require('../server/algo-trader/settings');
-    const current = JSON.parse(fs.readFileSync(optionsConfigPath(root), 'utf8'));
+    const { loadOptionsSettings, optionsRuntimePath } = require('../server/algo-trader/settings');
+    await loadOptionsSettings(root);
+    const current = JSON.parse(fs.readFileSync(optionsRuntimePath(root), 'utf8'));
     current.vrp.min_iv_minus_rv = 0.05;
-    fs.writeFileSync(optionsConfigPath(root), JSON.stringify(current));
+    fs.writeFileSync(optionsRuntimePath(root), JSON.stringify(current));
     const lab = new ResearchLab({ root, meminfoPath: meminfo });
     await lab.saveProfile({ strategy: 'vrp', name: 'tight', parameters: { min_iv_minus_rv: 0.03 } });
     await lab.promote('vrp', 'tight');
     await lab.rollback('vrp');
-    const restored = JSON.parse(fs.readFileSync(optionsConfigPath(root), 'utf8'));
+    const restored = JSON.parse(fs.readFileSync(optionsRuntimePath(root), 'utf8'));
     assert.equal(restored.vrp.min_iv_minus_rv, 0.05);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'options', 'config.default.json'), 'utf8')).vrp.min_iv_minus_rv, JSON.parse(fs.readFileSync(path.join(REPO, 'options', 'config.default.json'), 'utf8')).vrp.min_iv_minus_rv);
 });
 
 test('intraday profiles run in lab tests but plan apply refuses them until they go through promotion', async t => {
@@ -224,6 +227,8 @@ test('the demo lab shows the sample profiles of every equity strategy and refuse
     for (const strategy of overview.strategies) {
         assert.deepEqual(strategy.profiles.map(profile => profile.name), ['standard', 'conservative', 'high-risk'], strategy.id);
         assert.ok(strategy.tunable.length > 0, strategy.id);
+        assert.ok(strategy.rules?.entry?.length > 0, `${strategy.id} rules`);
+        assert.ok(strategy.rules.entry.every(line => !line.includes('{')), `${strategy.id} filled rules`);
     }
 });
 
@@ -406,9 +411,28 @@ test('an equity plan applies as one change with a diff and rolls back to the pre
     const applied = (await loadSettings(root)).strategies.swing_momentum.max_position_pct;
     assert.ok(applied < before);
     assert.equal(applied, preview.strategies[0].parameters.max_position_pct);
+    const tracked = JSON.parse(fs.readFileSync(path.join(root, 'portfolio', 'algo-strategy-config.default.json'), 'utf8'));
+    assert.equal(tracked.strategies.swing_momentum.max_position_pct, before);
     await lab.equityPlanRollback();
     assert.equal((await loadSettings(root)).strategies.swing_momentum.max_position_pct, before);
     await assert.rejects(lab.equityPlanRollback(), /no applied equity plan/);
+});
+
+test('a weekly plan applies the weekly signal values and leaves the tracked defaults file unchanged', async t => {
+    const { root, meminfo } = fixtureRoot(t);
+    const { loadSettings } = require('../server/algo-trader/settings');
+    const lab = new ResearchLab({ root, python: '/venv/bin/python', meminfoPath: meminfo, checkProfiles: async () => {} });
+    const before = (await loadSettings(root)).strategies.weekly_trend_following.fast_period;
+    await lab.setPlan('equity', { weekly_trend_following: 'conservative' });
+    const preview = await lab.equityPlanPreview();
+    assert.ok(preview.changes > 0);
+    assert.equal(preview.strategies[0].strategy, 'weekly_trend_following');
+    await lab.equityPlanApply();
+    const applied = (await loadSettings(root)).strategies.weekly_trend_following;
+    assert.equal(applied.fast_period, preview.strategies[0].parameters.fast_period);
+    assert.notEqual(applied.fast_period, before);
+    const tracked = JSON.parse(fs.readFileSync(path.join(root, 'portfolio', 'algo-strategy-config.default.json'), 'utf8'));
+    assert.equal(tracked.strategies.weekly_trend_following.fast_period, before);
 });
 
 test('rolling back an equity plan refuses when settings were edited after the apply, and force restores anyway', async t => {
@@ -418,8 +442,9 @@ test('rolling back an equity plan refuses when settings were edited after the ap
     const before = (await loadSettings(root)).strategies.swing_momentum.max_position_pct;
     await lab.setPlan('equity', { swing_momentum: 'conservative' });
     await lab.equityPlanApply();
-    // A later hand edit to a stop-loss, written to the same fixed file the apply wrote.
-    const overridePath = path.join(root, 'portfolio', 'algo-strategy-config.default.json');
+    // A later hand edit to a stop-loss, written to the same runtime file the apply wrote.
+    const { equityRuntimePath } = require('../server/algo-trader/settings');
+    const overridePath = equityRuntimePath(root);
     const edited = JSON.parse(fs.readFileSync(overridePath, 'utf8'));
     edited.strategies.swing_momentum.hard_stop_pct = 0.05;
     fs.writeFileSync(overridePath, JSON.stringify(edited));
@@ -431,9 +456,10 @@ test('rolling back an equity plan refuses when settings were edited after the ap
 
 test('an options plan applies as one change to the fixed options file and rolls back to the previous file', async t => {
     const { root, meminfo } = fixtureRoot(t);
-    const { optionsConfigPath } = require('../server/algo-trader/settings');
+    const { loadOptionsSettings, optionsRuntimePath } = require('../server/algo-trader/settings');
     const lab = new ResearchLab({ root, python: '/venv/bin/python', meminfoPath: meminfo });
-    const overridePath = optionsConfigPath(root);
+    await loadOptionsSettings(root);
+    const overridePath = optionsRuntimePath(root);
     const before = JSON.parse(fs.readFileSync(overridePath, 'utf8'));
     await lab.setPlan('options', { vrp: 'conservative' });
     const preview = await lab.planPreview('options');

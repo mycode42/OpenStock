@@ -90,7 +90,32 @@ def test_weekly_strategies_are_enabled_for_live_trading():
         assert settings[name]["enabled"] is True
         assert settings[name]["horizon"] == "weekly"
         assert settings[name]["bar_interval"] == "1Hour"
+    assert settings["weekly_trend_following"]["fast_period"] == ALGO_DEFAULT_PARAMETERS["weekly_trend_following"]["fast_period"]
+    assert settings["weekly_momentum"]["lookback"] == ALGO_DEFAULT_PARAMETERS["weekly_momentum"]["lookback"]
+    assert settings["weekly_mean_reversion"]["reference_bars"] == ALGO_DEFAULT_PARAMETERS["weekly_mean_reversion"]["reference_bars"]
     assert not hasattr(AlgoRuntimeSettings(), "weekly_momentum_enabled")
+
+
+def test_live_weekly_strategy_uses_applied_weekly_settings(monkeypatch, tmp_path):
+    from strategies import registry
+    import portfolio.config as portfolio_config
+
+    defaults = json.loads(SETTINGS.read_text(encoding="utf-8"))
+    path = tmp_path / "algo-strategy-config.default.json"
+    path.write_text(json.dumps(defaults), encoding="utf-8")
+    overlay = json.loads(path.read_text(encoding="utf-8"))
+    overlay["strategies"]["weekly_trend_following"]["fast_period"] = 45
+    overlay["strategies"]["weekly_trend_following"]["slow_period"] = 140
+    path.with_name("algo-strategy-config.runtime.json").write_text(json.dumps(overlay), encoding="utf-8")
+    monkeypatch.setattr(portfolio_config, "ALGO_STRATEGY_DEFAULTS_PATH", path)
+
+    registry.refresh_active_parameter_profile()
+    try:
+        assert registry.ALGO_DEFAULT_PARAMETERS["weekly_trend_following"]["fast_period"] == 45
+        assert registry.ALGO_DEFAULT_PARAMETERS["weekly_trend_following"]["slow_period"] == 140
+    finally:
+        monkeypatch.undo()
+        registry.refresh_active_parameter_profile()
 
 
 def test_live_hourly_cache_seeds_from_the_store_then_fetches_only_the_gap(monkeypatch):

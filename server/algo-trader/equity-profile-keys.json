@@ -53,7 +53,8 @@
   ],
   "weekly_momentum": [
     "lookback",
-    "minimum_return"
+    "minimum_return",
+    "minimum_volume_ratio"
   ],
   "weekly_mean_reversion": [
     "reference_bars",

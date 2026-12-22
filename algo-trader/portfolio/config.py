@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 
 from portfolio.settings_rules import validate_settings
-from runtime.paths import ROOT
+from runtime.paths import DATA_DIR, ROOT
 from strategies.catalog import strategy_ids_for_group
 
 
@@ -33,6 +33,7 @@ class AlgoRuntimeSettings:
         """Return the scan's resolved strategy and session switches."""
         return asdict(self)
 ALGO_STRATEGY_DEFAULTS_PATH = Path(__file__).with_name("algo-strategy-config.default.json")
+_PACKAGED_STRATEGY_DEFAULTS_PATH = ALGO_STRATEGY_DEFAULTS_PATH
 # Static defaults for module-level structures; get_mode_config() applies overrides.
 _PORTFOLIO_DEFAULTS = json.loads(ALGO_STRATEGY_DEFAULTS_PATH.read_text(encoding="utf-8"))["portfolio"]
 # Keep enough completed sessions to support rolling percentiles and monthly
@@ -262,21 +263,47 @@ def _merge_configuration(base: dict, override: dict) -> dict:
 _CONFIGURATION_CACHE: dict = {}
 
 
+def _runtime_settings_path() -> Path:
+    """Untracked live overlay. Tests that point defaults at a temp file use a sibling runtime file."""
+    if ALGO_STRATEGY_DEFAULTS_PATH.resolve() == _PACKAGED_STRATEGY_DEFAULTS_PATH.resolve():
+        return DATA_DIR / "algo-strategy-config.json"
+    return ALGO_STRATEGY_DEFAULTS_PATH.with_name("algo-strategy-config.runtime.json")
+
+
+def _live_strategy_configuration() -> dict:
+    defaults = json.loads(ALGO_STRATEGY_DEFAULTS_PATH.read_text(encoding="utf-8"))
+    if not isinstance(defaults, dict):
+        raise ValueError("Algo strategy defaults must be an object")
+    runtime_path = _runtime_settings_path()
+    if runtime_path.exists():
+        runtime = json.loads(runtime_path.read_text(encoding="utf-8"))
+        if not isinstance(runtime, dict):
+            raise ValueError("Algo runtime settings must be an object")
+        live = _merge_configuration(defaults, runtime)
+    else:
+        # Older applies wrote the tracked defaults file. Keep reading it until a runtime overlay exists.
+        live = defaults
+    validate_settings(live, defaults)
+    return live
+
+
 def _refreshed_configuration() -> dict:
-    """The cached configuration object, reloaded when the file changes. Shared: never mutate it."""
-    stat = ALGO_STRATEGY_DEFAULTS_PATH.stat()
-    key = (str(ALGO_STRATEGY_DEFAULTS_PATH), stat.st_mtime_ns, stat.st_size)
+    """The cached configuration object, reloaded when the defaults or runtime overlay change. Shared: never mutate it."""
+    runtime_path = _runtime_settings_path()
+    defaults_stat = ALGO_STRATEGY_DEFAULTS_PATH.stat()
+    runtime_stat = runtime_path.stat() if runtime_path.exists() else None
+    key = (
+        str(ALGO_STRATEGY_DEFAULTS_PATH), defaults_stat.st_mtime_ns, defaults_stat.st_size,
+        str(runtime_path), None if runtime_stat is None else runtime_stat.st_mtime_ns,
+        None if runtime_stat is None else runtime_stat.st_size,
+    )
     if _CONFIGURATION_CACHE.get("key") != key:
-        defaults = json.loads(ALGO_STRATEGY_DEFAULTS_PATH.read_text(encoding="utf-8"))
-        if not isinstance(defaults, dict):
-            raise ValueError("Algo strategy defaults must be an object")
-        validate_settings(defaults, defaults)
-        _CONFIGURATION_CACHE.update(key=key, value=defaults)
+        _CONFIGURATION_CACHE.update(key=key, value=_live_strategy_configuration())
     return _CONFIGURATION_CACHE["value"]
 
 
 def get_algo_configuration() -> dict:
-    """The live configuration: the fixed, committed defaults file. There is no override layer.
+    """The live configuration: committed defaults plus the untracked runtime overlay under data/.
 
     Callers get their own copy, so they can change it freely. Hot paths use the
     cached accessors below, which do not copy the whole file on every call.
@@ -289,9 +316,10 @@ _POLICY_CACHE: dict = {}
 
 def _effective_policy() -> dict:
     """Effective editable settings, re-read when the defaults or override file changes."""
+    runtime_path = _runtime_settings_path()
     stamp = tuple(
         (str(path), path.stat().st_mtime_ns if path.exists() else None)
-        for path in (ALGO_STRATEGY_DEFAULTS_PATH,)
+        for path in (ALGO_STRATEGY_DEFAULTS_PATH, runtime_path)
     )
     if _POLICY_CACHE.get("stamp") != stamp:
         _POLICY_CACHE["value"] = get_algo_configuration()

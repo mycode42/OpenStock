@@ -83,3 +83,18 @@ def test_runtime_settings_are_projected_from_strategy_configuration(monkeypatch,
 
     settings = get_algo_runtime_settings()
     assert settings.enable_intraday_trend_following is True
+
+
+def test_runtime_overlay_is_what_live_configuration_reads(monkeypatch, tmp_path):
+    import portfolio.config as portfolio_config
+
+    path = _fixed_defaults(monkeypatch, tmp_path, {})
+    overlay = json.loads(path.read_text(encoding="utf-8"))
+    overlay["strategies"]["weekly_trend_following"]["fast_period"] = 45
+    path.with_name("algo-strategy-config.runtime.json").write_text(json.dumps(overlay), encoding="utf-8")
+
+    live = get_algo_configuration()
+    assert live["strategies"]["weekly_trend_following"]["fast_period"] == 45
+    tracked = json.loads(path.read_text(encoding="utf-8"))
+    assert tracked["strategies"]["weekly_trend_following"]["fast_period"] == 35
+    assert portfolio_config._runtime_settings_path() == path.with_name("algo-strategy-config.runtime.json")
