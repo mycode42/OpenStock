@@ -131,9 +131,9 @@ function createApp({
         const writeLimit = createRateLimiter({ windowMs: 60_000, max: 20, keyOf: visitorOf });
         const directLimit = createRateLimiter({ windowMs: 60_000, max: 1200, keyOf: socketAddress });
         app.use('/api', (req, res, next) => {
-            const fromTrustedProxy = trustProxy && isTrustedProxySocket(socketAddress(req)) && Boolean(req.get('cf-connecting-ip'));
-            const direct = (cb) => (fromTrustedProxy ? cb() : directLimit(req, res, cb));
-            return direct(() => {
+            // Always apply the per-socket ceiling, including trusted-proxy requests that carry CF-Connecting-IP.
+            // Rotating a forged visitor header must not skip the 1,200/min socket limit.
+            return directLimit(req, res, () => {
                 if (['GET', 'HEAD'].includes(req.method)) return apiLimit(req, res, next);
                 return apiLimit(req, res, () => writeLimit(req, res, next));
             });

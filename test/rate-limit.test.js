@@ -176,3 +176,17 @@ test('with a trusted proxy, Cloudflare visitors on loopback are keyed by CF-Conn
     const other = await hitDemo(base, '203.0.113.11');
     assert.equal(other.status, 200);
 });
+
+test('with a trusted proxy, rotating forged CF-Connecting-IP headers still hit the 1,200 socket ceiling', async t => {
+    const base = await demoServer(t, true);
+    let lastOk;
+    for (let i = 0; i < 1200; i += 1) {
+        lastOk = await hitDemo(base, `198.51.${Math.floor(i / 250)}.${(i % 250) + 1}`);
+        assert.equal(lastOk.status, 200);
+    }
+    let limited;
+    for (let i = 1200; i < 1300; i += 1) {
+        limited = await hitDemo(base, `198.51.${Math.floor(i / 250)}.${(i % 250) + 1}`);
+    }
+    assert.equal(limited.status, 429);
+});

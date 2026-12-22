@@ -693,7 +693,7 @@ html[data-theme-mode="light"] .sys-high{color:#b91c1c}
 #page-config .config-percent-add,
 #page-config .config-retired-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 128px 340px 196px;
+  grid-template-columns: minmax(0, 1fr) 128px minmax(22.5rem, 392px) 196px;
   align-items: center;
   gap: 0.6rem 0.9rem;
   margin: 0;
@@ -706,9 +706,10 @@ html[data-theme-mode="light"] .sys-high{color:#b91c1c}
 #page-config .config-zone-fields .config-percent-input { flex: 1 1 0; min-width: 0; }
 #page-config .config-zone-state { justify-content: flex-start; }
 #page-config .config-zone-state .config-switch { white-space: nowrap; }
-#page-config .config-zone-order { display: grid; grid-template-columns: 96px minmax(0, 1fr) 118px; }
+#page-config .config-zone-order { display: grid; grid-template-columns: max-content minmax(6.75rem, 1fr) minmax(7.4rem, 118px); column-gap: 0.75rem; row-gap: 0.4rem; align-items: center; }
 #page-config .config-zone-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
-#page-config .config-real-order { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; font-size: 0.82rem; cursor: pointer; }
+#page-config .config-real-order { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; font-size: 0.82rem; cursor: pointer; min-width: max-content; }
+#page-config .config-real-order span { white-space: nowrap; }
 #page-config .config-real-order input,
 #page-config .config-switch input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--os-accent, #c8ff00); }
 #page-config .config-order-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.76rem; color: var(--os-muted, #94a3b8); }
@@ -726,12 +727,19 @@ html[data-theme-mode="light"] .sys-high{color:#b91c1c}
 #page-config .config-percent-row .config-zone-fields { display: grid; grid-template-columns: minmax(0, 1fr) 124px; align-items: center; gap: 0.4rem 0.6rem; }
 #page-config .config-percent-row .config-zone-fields .config-order-note { grid-column: 1 / -1; }
 #page-config .config-percent-add .config-zone-fields select { flex: 0 0 118px; width: 118px; }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   #page-config .config-alert-row,
   #page-config .config-alert-add,
   #page-config .config-percent-add,
   #page-config .config-retired-row { grid-template-columns: 1fr; }
   #page-config .config-zone-actions { grid-template-columns: 1fr 1fr; }
+  #page-config .config-zone-order { grid-template-columns: max-content minmax(6.75rem, 1fr) minmax(7.4rem, 118px); }
+}
+@media (max-width: 640px) {
+  #page-config .config-zone-order { grid-template-columns: minmax(0, 1fr) auto; }
+  #page-config .config-zone-order .config-order-detail { grid-column: 1; }
+  #page-config .config-zone-order .config-action,
+  #page-config .config-zone-order .config-action-slot { grid-column: 1 / -1; }
 }
 
 /* Configure: stock rows with fixed columns so the status and actions line up */

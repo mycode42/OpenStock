@@ -4,6 +4,8 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 
 ## Unreleased
 
+## 3.7.0 - 2026-12-22
+
 ### Fixed
 
 - Demo Configure labels every order switch as a simulated order. Public demo visitors cannot persist edits in the shared database.
@@ -14,7 +16,11 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 - Research entry and exit rules wrap in a single full-width column so the full rule text stays visible.
 - The order guard refuses NaN or infinite quantities, prices, and notionals, and also refuses a non-positive quantity or notional. Rate limiting trusts Cloudflare visitor headers only when `OPENSTOCK_TRUST_PROXY=1` and the connection comes from loopback.
 - Demo Configure copy now says simulated orders never reach a broker, local demo edits are saved in `data/demo/openstock.db`, and the public demo is read-only. The demo environment blanks Telegram credentials with the Alpaca keys.
-- Version, changelog, and API docs match the 3.6.1 release.
+- Demo API rate limiting always applies the 1,200 requests per minute socket ceiling, including trusted-proxy requests that carry `CF-Connecting-IP`. `npm run demo` still defaults `OPENSTOCK_TRUST_PROXY` to 1 and honours an explicit value.
+- Expanded Configure alert rows keep the simulated-order label and budget from overlapping, and the alerts subheader no longer repeats the shares-held label already shown on the card.
+- Configuration and deploy docs describe `OPENSTOCK_TRUST_PROXY` for forwarded host and protocol checks and for Cloudflare visitor rate-limit keying in the demo.
+- The sharp development dependency now resolves semver 7.8.6.
+- Version, changelog, and API docs match the 3.7.0 release.
 
 ## 3.6.1 - 2026-12-06
 

@@ -116,3 +116,18 @@ test('fresh setup APIs stay usable without broker calls and report only process-
     const config = await (await fetch(base + '/api/alpaca/orders/config')).json();
     assert.equal(config.orders.mode, 'setup_required');
 });
+
+test('demo.js defaults OPENSTOCK_TRUST_PROXY to 1 and honours an explicit value', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'demo.js'), 'utf8');
+    assert.match(source, /OPENSTOCK_TRUST_PROXY:\s*process\.env\.OPENSTOCK_TRUST_PROXY\s*\?\?\s*'1'/);
+    assert.doesNotMatch(source, /OPENSTOCK_TRUST_PROXY:\s*'1'/);
+    const assignment = source.match(/OPENSTOCK_TRUST_PROXY:\s*([^,\n]+)/);
+    assert.ok(assignment, 'demo.js sets OPENSTOCK_TRUST_PROXY');
+    const resolve = (envValue) => {
+        const process = { env: envValue === undefined ? {} : { OPENSTOCK_TRUST_PROXY: envValue } };
+        return Function('process', `"use strict"; return (${assignment[1]});`)(process);
+    };
+    assert.equal(resolve(undefined), '1');
+    assert.equal(resolve('0'), '0');
+    assert.equal(resolve('1'), '1');
+});

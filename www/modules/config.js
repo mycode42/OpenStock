@@ -185,7 +185,7 @@ export function createConfig({ request: af, reload, notify }) {
             : 'Each alert sends one Telegram notification and retires.';
         const orderHelp = orderExplanation();
         return `<div class="config-alert-editor" data-level-stock="${escapeHtml(stock.id)}">
-            <div class="config-alert-heading"><div><strong>Price and percentage alerts</strong><p>${alertExplanation} ${orderHelp}</p></div>${positionSummary(stock)}</div>
+            <div class="config-alert-heading"><div><strong>Price and percentage alerts</strong><p>${alertExplanation} ${orderHelp}</p></div></div>
             <div class="config-alert-list">
                 ${editable.map(level => (level.trigger_mode === 'PERCENT' ? percentRow(stock, level) : priceRow(stock, level))).join('') || '<p class="journal-empty">No active or paused alerts.</p>'}
                 ${retired.length ? `<div class="config-retired"><div class="config-retired-title">Triggered · ready to rearm</div>${retired.map(retiredRow).join('')}</div>` : ''}

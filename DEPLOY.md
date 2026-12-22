@@ -48,7 +48,7 @@ The optional Algo Trader has separate Python services/timers and a separate setu
 
 The app remains loopback-only. Prefer a private network such as a restricted Tailscale tailnet. The app itself has no user login: every device/user that can reach the service can use its pages and API. Keep access restricted, and do not publish it through a public tunnel or reverse proxy without adding and reviewing application-level authentication.
 
-Behind a trusted reverse proxy, set OPENSTOCK_TRUST_PROXY=1 only if it overwrites incoming X-Forwarded-Host and X-Forwarded-Proto. Mutating API requests are protected by a same-origin check, not by user authentication. HTTPS encrypts connections but does not decide who is authorized to use the app.
+Behind a trusted reverse proxy, set OPENSTOCK_TRUST_PROXY=1 only if it overwrites incoming X-Forwarded-Host and X-Forwarded-Proto. The Origin must match the externally visible origin. Cloudflare visitor headers such as CF-Connecting-IP are trusted for demo rate limiting only when OPENSTOCK_TRUST_PROXY=1 and the TCP connection comes from loopback. Without that flag, a forged CF-Connecting-IP is ignored and the request is counted by socket address. Mutating API requests are protected by a same-origin check, not by user authentication. HTTPS encrypts connections but does not decide who is authorized to use the app.
 
 ## Logs and health
 

@@ -32,7 +32,8 @@ const env = {
     TELEGRAM_CHAT_ID: '',
     // The demo listens on 127.0.0.1 only. Its public copy is reached through a Cloudflare tunnel on that machine,
     // so the forwarded protocol and host are needed for the same-origin check on writes.
-    OPENSTOCK_TRUST_PROXY: '1',
+    // Keep the hosted-demo default of 1, but honour an explicit OPENSTOCK_TRUST_PROXY such as 0.
+    OPENSTOCK_TRUST_PROXY: process.env.OPENSTOCK_TRUST_PROXY ?? '1',
     ALPACA_EQUITY_API_KEY: '',
     ALPACA_EQUITY_API_SECRET: '',
     ALPACA_EQUITY_ACCOUNT_ID: '',

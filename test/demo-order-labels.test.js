@@ -15,6 +15,16 @@ test('demo Configure labels every order switch as simulated, never as a real ord
     assert.doesNotMatch(source, /Demo orders stay in this browser session/);
 });
 
+test('expanded demo alert rows keep Simulated order and the budget from colliding', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'www', 'modules', 'config.js'), 'utf8');
+    const css = fs.readFileSync(path.join(__dirname, '..', 'www', 'styles.css'), 'utf8');
+    assert.match(source, /<div class="config-alert-heading"><div><strong>Price and percentage alerts<\/strong>/);
+    assert.doesNotMatch(source, /config-alert-heading[\s\S]{0,240}positionSummary\(stock\)/);
+    assert.match(css, /#page-config \.config-zone-order \{ display: grid; grid-template-columns: max-content minmax\(6\.75rem, 1fr\) minmax\(7\.4rem, 118px\); column-gap: 0\.75rem;/);
+    assert.doesNotMatch(css, /#page-config \.config-zone-order \{ display: grid; grid-template-columns: 96px minmax\(0, 1fr\) 118px; \}/);
+    assert.match(css, /#page-config \.config-real-order \{[^}]*min-width: max-content;/);
+});
+
 test('research entry and exit rules wrap in a single full-width column', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'www', 'styles.css'), 'utf8');
     assert.match(css, /\.lab-rules-grid\{display:grid;grid-template-columns:minmax\(0,1fr\);gap:1rem;font-size:\.9em\}/);
