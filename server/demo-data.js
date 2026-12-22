@@ -6,6 +6,52 @@ const { calculateMetrics } = require('./algo-trader/equity');
 const demoMarketData = require('./demo-market-data');
 const { UNIVERSE } = require('./demo-market-symbols');
 
+// Live rule values the demo research panel fills in. Profile keys overlay these so the rules match the sample standard profile.
+const DEMO_RULE_VALUES = Object.freeze({
+    swing_trend_following: {
+        fast_period: 20, slow_period: 50, minimum_slope_pct: 0.002,
+        hard_stop_pct: 0.06, trailing_stop_pct: 0.045, trailing_activation_pct: 0.02,
+        minimum_hold_sessions: 3, maximum_holding_sessions: 15,
+    },
+    swing_momentum: {
+        top_n: 3, minimum_score_spread: 0.04, minimum_time_series_return: 0.02, minimum_hold_sessions: 3,
+        hard_stop_pct: 0.06, trailing_stop_pct: 0.045, trailing_activation_pct: 0.02,
+    },
+    swing_mean_reversion: {
+        stretch_pct: 0.06, lookback_days: 15, minimum_stretch_days: 2, long_rsi_max: 40, short_rsi_min: 60,
+        slope_mode: 'off', slope_lookback_days: 5, max_reference_slope_pct: 0.025, slope_volatility_multiple: 2,
+        regime_filter: 'er', efficiency_ratio_period: 20, efficiency_ratio_max: 0.42, mean_target_fraction: 0.8,
+        maximum_holding_sessions: 10, hard_stop_pct: 0.07, trailing_stop_pct: 0.05, trailing_activation_pct: 0.02,
+    },
+    swing_multi_factor: { top_n: 3, minimum_hold_sessions: 3, hard_stop_pct: 0.06 },
+    swing_llm_driven: { minimum_confidence: 80 },
+    intraday_trend_following: {
+        fast_period: 9, slow_period: 21, hard_stop_pct: 0.011, trailing_stop_pct: 0.008, trailing_activation_pct: 0.005,
+    },
+    intraday_momentum: {
+        lookback: 12, minimum_return: 0.015, minimum_volume_ratio: 1.2,
+        hard_stop_pct: 0.011, trailing_stop_pct: 0.008, trailing_activation_pct: 0.005,
+    },
+    intraday_mean_reversion: {
+        max_reference_slope_pct: 0.005, minimum_dip_pct: 0.014, minimum_bounce_pct: 0.002,
+        minimum_rip_pct: 0.014, minimum_volume_ratio: 1.3,
+        hard_stop_pct: 0.011, trailing_stop_pct: 0.008, trailing_activation_pct: 0.005,
+    },
+    weekly_trend_following: {
+        fast_period: 35, slow_period: 140, hard_stop_pct: 0.06, trailing_stop_pct: 0.045, trailing_activation_pct: 0.02,
+        maximum_holding_sessions: 10,
+    },
+    weekly_momentum: {
+        lookback: 70, minimum_return: 0.03, minimum_volume_ratio: 1.2,
+        hard_stop_pct: 0.06, trailing_stop_pct: 0.045, trailing_activation_pct: 0.02, maximum_holding_sessions: 10,
+    },
+    weekly_mean_reversion: {
+        minimum_dip_pct: 0.03, reference_bars: 70, minimum_rip_pct: 0.03, max_reference_slope_pct: 0.02,
+        slope_lookback_bars: 35, higher_low_bars: 1, minimum_bounce_pct: 0.003, minimum_fade_pct: 0.003,
+        hard_stop_pct: 0.06, trailing_stop_pct: 0.045, trailing_activation_pct: 0.02, maximum_holding_sessions: 10,
+    },
+});
+
 // Portfolio/equity performance stays simulated; market quotes and price charts can use the cached Yahoo snapshot.
 
 const HISTORY_RANGES = Object.freeze({
@@ -372,7 +418,7 @@ function momentumPayload(nowValue = new Date()) {
 
 // Research lab overview with no Algo Trader data behind it: the same strategy list and limits, nothing to tune or run.
 function labOverview(account = 'options') {
-    const { EQUITY_PRESET_NAMES, EQUITY_STRATEGIES, LIMITS, LabError, OPTIONS_STRATEGIES, equityPresetParameters, equityProfileKeys } = require('./algo-trader/research-lab');
+    const { EQUITY_PRESET_NAMES, EQUITY_STRATEGIES, LIMITS, LabError, OPTIONS_STRATEGIES, equityPresetParameters, equityProfileKeys, filledRules } = require('./algo-trader/research-lab');
     if (account !== 'options' && account !== 'equity') throw new LabError('account must be options or equity');
     const base = {
         account,
@@ -391,8 +437,11 @@ function labOverview(account = 'options') {
         const profiles = keys.length
             ? EQUITY_PRESET_NAMES.map(name => ({ name, builtin: true, parameters: equityPresetParameters(name, {}, id) }))
             : [];
+        const parameters = profiles[0]?.parameters || {};
+        const ruleValues = { ...(DEMO_RULE_VALUES[id] || {}), ...parameters };
         return {
-            id, account, parameters: profiles[0]?.parameters || {}, tunable: keys, profiles, history: [],
+            id, account, parameters: ruleValues, tunable: keys, profiles, history: [],
+            rules: filledRules(id, ruleValues),
         };
     });
     return { ...base, strategies };
