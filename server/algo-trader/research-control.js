@@ -75,11 +75,20 @@ async function researchPythonPids(runner, pids) {
 
 async function killRunningResearch({ runner = defaultRunner, ownPid = process.pid, killImpl = (pid, signal) => process.kill(pid, signal) } = {}) {
     const stopped = [];
+    // Without a systemd user session the nightly units cannot be queried or stopped. Manual and lab
+    // research processes can still be found and terminated, so kill degrades instead of returning 503.
+    let systemdAvailable = true;
     for (const key of Object.keys(NIGHTLY)) {
-        const state = await nightlyState(runner, key);
-        if (state.running) {
-            await systemctl(runner, ['stop', NIGHTLY[key].service]);
-            stopped.push(NIGHTLY[key].service);
+        try {
+            const state = await nightlyState(runner, key);
+            if (state.running) {
+                await systemctl(runner, ['stop', NIGHTLY[key].service]);
+                stopped.push(NIGHTLY[key].service);
+            }
+        } catch (error) {
+            if (!hasNoUserSession(error) && error?.code !== 'ENOENT') throw error;
+            systemdAvailable = false;
+            break;
         }
     }
     // Manual and lab runs are not in a unit, so find them by their command line, for this user only.
@@ -91,7 +100,12 @@ async function killRunningResearch({ runner = defaultRunner, ownPid = process.pi
     for (const pid of pids) {
         try { killImpl(pid, 'SIGTERM'); } catch { /* already gone */ }
     }
-    return { stopped_services: stopped, terminated_pids: pids };
+    return {
+        stopped_services: stopped,
+        terminated_pids: pids,
+        systemd_available: systemdAvailable,
+        ...(systemdAvailable ? {} : { reason: 'No systemd user session on this host, so nightly services were not managed; matching research processes were still stopped.' }),
+    };
 }
 
 // The demo shows the same switches with sample states. Nothing is changed in demo mode.

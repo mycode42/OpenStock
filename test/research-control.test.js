@@ -49,6 +49,25 @@ test('the demo state lists both nightly switches and is not available for change
     assert.deepEqual(state.nightly.map(job => job.key), ['equity']);
 });
 
+test('kill still terminates matching research processes when there is no systemd user session', async () => {
+    const signals = [];
+    const runner = async (file, args) => {
+        if (file === 'systemctl') {
+            const error = new Error('Command failed: systemctl --user show');
+            error.stderr = 'Failed to connect to bus: No medium found';
+            throw error;
+        }
+        if (file === 'pgrep') return '4242\n';
+        if (file === 'ps') return '4242 python3';
+        return '';
+    };
+    const result = await control.killRunningResearch({ runner, ownPid: 1, killImpl: (pid, signal) => signals.push([pid, signal]) });
+    assert.deepEqual(signals, [[4242, 'SIGTERM']]);
+    assert.deepEqual(result.stopped_services, []);
+    assert.deepEqual(result.terminated_pids, [4242]);
+    assert.equal(result.systemd_available, false);
+});
+
 test('without a systemd user session the research state is unavailable, not an error', async () => {
     const { researchState } = require('../server/algo-trader/research-control');
     const state = await researchState({
