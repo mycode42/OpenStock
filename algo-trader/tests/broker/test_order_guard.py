@@ -38,6 +38,26 @@ def test_limit_order_needs_a_positive_quantity_and_price():
         check_order({"symbol": "AAPL", "qty": "0", "type": "limit", "limit_price": "1"})
 
 
+def test_negative_quantity_is_refused():
+    with pytest.raises(ValueError, match="positive quantity and limit price"):
+        check_order({"symbol": "AAPL", "qty": "-1", "type": "limit", "limit_price": "10"})
+
+
+def test_negative_notional_is_refused():
+    with pytest.raises(ValueError, match="positive notional"):
+        check_order({"symbol": "AAPL", "notional": "-100"})
+
+
+def test_zero_notional_is_refused():
+    with pytest.raises(ValueError, match="positive notional"):
+        check_order({"symbol": "AAPL", "notional": "0"})
+
+
+def test_negative_notional_is_refused_even_when_a_limit_price_is_also_given():
+    with pytest.raises(ValueError, match="positive notional"):
+        check_order({"symbol": "AAPL", "qty": "1", "type": "limit", "limit_price": "10", "notional": "-50"})
+
+
 def test_non_finite_quantity_price_or_notional_is_refused_before_any_broker_call():
     for payload in (
         {"symbol": "AAPL", "qty": "nan", "type": "limit", "limit_price": "10"},

@@ -69,14 +69,25 @@ test('demo HTML defaults to Miami dark without overriding saved appearance', asy
     const demoHtml = await loadHtml(true);
     assert.match(demoHtml, /<html lang="en" data-demo="1">/);
     assert.doesNotMatch(demoHtml, /adsbygoogle|pagead2\.googlesyndication\.com/);
-    assert.match(demoHtml, /id="adsense-consent"/);
+    assert.doesNotMatch(demoHtml, /id="adsense-consent"|adsense-consent/);
     assert.deepEqual({ ...bootstrap(demoHtml, true) }, { demo: '1', theme: 'miami', colorMode: 'dark', themeMode: 'dark' });
     assert.deepEqual({ ...bootstrap(demoHtml, true, { 'openstock.theme': 'knot', 'openstock.colorMode': 'light' }) },
         { demo: '1', theme: 'knot', colorMode: 'light', themeMode: 'light' });
 
     const normalHtml = await loadHtml(false);
     assert.doesNotMatch(normalHtml, /<html lang="en" data-demo="1">/);
+    assert.doesNotMatch(normalHtml, /adsbygoogle|pagead2\.googlesyndication\.com|adsense-consent/);
     assert.deepEqual({ ...bootstrap(normalHtml, false) }, { theme: 'openstock', colorMode: 'system', themeMode: 'light' });
+});
+
+test('AdSense loads only when the document is marked as the demo', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'www', 'modules', 'adsense.js'), 'utf8');
+    const app = fs.readFileSync(path.join(__dirname, '..', 'www', 'app.js'), 'utf8');
+    assert.match(source, /dataset\.demo !== '1'/);
+    assert.match(source, /pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=ca-pub-8991457323732240/);
+    assert.match(app, /loadDemoAdSense/);
+    assert.doesNotMatch(app, /adsense-consent|mountAdSenseConsent/);
+    assert.equal(fs.existsSync(path.join(__dirname, '..', 'www', 'modules', 'adsense-consent.js')), false);
 });
 
 test('fresh setup APIs stay usable without broker calls and report only process-managed services', async t => {

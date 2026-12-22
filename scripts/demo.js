@@ -28,6 +28,8 @@ const env = {
     ALPACA_OPTIONS_BASE_URL: '',
     ALPACA_ALLOW_LIVE: '',
     OPENSTOCK_ORDER_TOKEN: '',
+    TELEGRAM_BOT_TOKEN: '',
+    TELEGRAM_CHAT_ID: '',
     // The demo listens on 127.0.0.1 only. Its public copy is reached through a Cloudflare tunnel on that machine,
     // so the forwarded protocol and host are needed for the same-origin check on writes.
     OPENSTOCK_TRUST_PROXY: '1',

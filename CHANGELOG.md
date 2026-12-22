@@ -10,8 +10,10 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 - Weekly research profiles can be applied, and live weekly strategies read the applied weekly values from the untracked runtime settings overlay.
 - Kill running research still stops matching processes when there is no systemd user session.
 - Smart coordinator rule boxes keep whole words and a single column in the narrow panel.
-- Demo research rules show the filled strategy rules. AdSense loads only after the visitor accepts the consent banner.
-- The order guard refuses NaN or infinite quantities, prices, and notionals. Rate limiting trusts Cloudflare visitor headers only from loopback.
+- Demo research rules show the filled strategy rules. The consent banner was removed and AdSense loads directly in the demo.
+- Research entry and exit rules wrap in a single full-width column so the full rule text stays visible.
+- The order guard refuses NaN or infinite quantities, prices, and notionals, and also refuses a non-positive quantity or notional. Rate limiting trusts Cloudflare visitor headers only when `OPENSTOCK_TRUST_PROXY=1` and the connection comes from loopback.
+- Demo Configure copy now says simulated orders never reach a broker, local demo edits are saved in `data/demo/openstock.db`, and the public demo is read-only. The demo environment blanks Telegram credentials with the Alpaca keys.
 - Version, changelog, and API docs match the 3.6.1 release.
 
 ## 3.6.1 - 2026-12-06

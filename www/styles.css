@@ -4,7 +4,6 @@ nav{background:#0a0a0a;padding:1rem;display:flex;gap:1rem;flex-wrap:wrap;border-
 nav a{color:var(--ui-muted,#94a3b8);text-decoration:none;padding:.5rem 1rem;border-radius:.5rem;font-weight:500;transition:all .2s}
 nav a:hover,nav a.active{background:rgba(200,255,0,.88);color:#000000}
 .demo-mode-banner{display:flex;align-items:center;gap:.75rem;padding:.7rem max(1rem,calc((100% - 1200px)/2));border-bottom:1px solid rgba(234,184,90,.25);background:rgba(234,184,90,.08);color:#e4d29b;font-size:.82rem;line-height:1.45}.demo-mode-banner[hidden]{display:none}.demo-mode-banner strong{flex:none;color:#f3d47a;font-size:.7rem;letter-spacing:.09em}.demo-mode-banner span{color:#d0c6a6}
-.adsense-consent{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.8rem 1.2rem;padding:.85rem max(1rem,calc((100% - 1200px)/2));border-bottom:1px solid var(--os-border,#303640);background:var(--os-surface,#101312);color:var(--os-text,#e5e7eb)}.adsense-consent[hidden]{display:none}.adsense-consent p{margin:.25rem 0 0;color:var(--ui-muted,#a1a8b0);font-size:.82rem;line-height:1.45}.adsense-consent-actions{display:flex;flex-wrap:wrap;gap:.5rem}
 .container{max-width:1200px;margin:0 auto;padding:1.5rem}
 h1{font-size:1.75rem;color:#ffffff;margin-bottom:.5rem}
 .subtitle{color:var(--ui-muted,#94a3b8);font-size:.95rem}
@@ -869,9 +868,10 @@ html[data-theme-mode="light"] .config-delivery-unknown{color:#92400e}
 .lab-stage.is-error,.lab-stage.is-failed{color:#e25555}
 .lab-live.is-finished .lab-progress>div{background:#3fb950}
 .lab-rules{margin:.6rem 0}
-.lab-rules-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem;font-size:.9em}
-.lab-rule-list{margin:.3rem 0 0 1rem;padding:0}
-@media (max-width:700px){.lab-rules-grid{grid-template-columns:1fr}}
+.lab-rules-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;font-size:.9em}
+.lab-rules-grid>div{min-width:0}
+.lab-rule-list{margin:.3rem 0 0 1.2rem;padding:0}
+.lab-rule-list li{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;word-break:normal}
 /* Profile table: fixed column widths, so the columns stay in place for every strategy. */
 .lab-params-wide{table-layout:fixed;width:100%}
 .lab-params-wide th:first-child{width:30%}

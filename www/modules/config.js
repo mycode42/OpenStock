@@ -20,7 +20,7 @@ function orderSwitchPhrase() {
 
 function orderExplanation() {
     return inDemoMode()
-        ? 'Turn on "Simulated order" to also place a simulated day limit order when it fires. Demo orders stay in this browser session and never reach a broker.'
+        ? 'Turn on "Simulated order" to also place a simulated day limit order when it fires. Simulated demo orders never reach a broker; in a local demo they are saved in data/demo/openstock.db, and the public demo is read-only.'
         : 'Turn on "Real order" to also place a day limit order when it fires.';
 }
 

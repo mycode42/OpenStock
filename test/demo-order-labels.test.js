@@ -11,6 +11,17 @@ test('demo Configure labels every order switch as simulated, never as a real ord
     assert.match(source, /inDemoMode\(\) \? 'with simulated orders' : 'with real orders'/);
     assert.match(source, /Simulated order armed on the demo account/);
     assert.doesNotMatch(source, /Real order armed on the demo account/);
+    assert.match(source, /Simulated demo orders never reach a broker; in a local demo they are saved in data\/demo\/openstock\.db, and the public demo is read-only/);
+    assert.doesNotMatch(source, /Demo orders stay in this browser session/);
+});
+
+test('research entry and exit rules wrap in a single full-width column', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'www', 'styles.css'), 'utf8');
+    assert.match(css, /\.lab-rules-grid\{display:grid;grid-template-columns:minmax\(0,1fr\);gap:1rem;font-size:\.9em\}/);
+    assert.match(css, /\.lab-rule-list li\{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;word-break:normal\}/);
+    assert.doesNotMatch(css, /\.lab-rules-grid\{[^}]*1fr 1fr/);
+    assert.doesNotMatch(css, /\.lab-rule-list li\{[^}]*ellipsis/);
+    assert.doesNotMatch(css, /\.lab-rule-list li\{[^}]*line-clamp/);
 });
 
 test('the Smart coordinator rules keep whole words and a single column in the narrow panel', () => {

@@ -99,4 +99,4 @@ curl -X POST http://127.0.0.1:3000/api/stocks \
   -d '{"symbol":"AAPL","name":"Apple"}'
 ```
 
-Behind a trusted reverse proxy, set `OPENSTOCK_TRUST_PROXY=1` only when the proxy overwrites client-provided `X-Forwarded-Host` and `X-Forwarded-Proto`. The Origin must match the externally visible origin. Cloudflare visitor headers such as `CF-Connecting-IP` are trusted for rate limiting only when the TCP connection comes from loopback. Do not expose this API publicly without authentication and access controls; the application itself has no user login.
+Behind a trusted reverse proxy, set `OPENSTOCK_TRUST_PROXY=1` only when the proxy overwrites client-provided `X-Forwarded-Host` and `X-Forwarded-Proto`. The Origin must match the externally visible origin. Cloudflare visitor headers such as `CF-Connecting-IP` are trusted for rate limiting only when `OPENSTOCK_TRUST_PROXY=1` and the TCP connection comes from loopback. Without that flag, a forged `CF-Connecting-IP` is ignored and the request is counted by socket address. Do not expose this API publicly without authentication and access controls; the application itself has no user login.

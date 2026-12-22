@@ -114,8 +114,9 @@ function createApp({
         // Clients are counted by the forwarded address. A forwarded header can be forged by a client on this machine,
         // so every request is also counted by its socket address, which no header can change.
         // Behind the Cloudflare tunnel every visitor reaches this server from loopback, so visitors are told apart by
-        // CF-Connecting-IP, which Cloudflare sets. The header is trusted only when the socket is loopback (cloudflared
-        // or a local reverse proxy). Direct connections are counted by socket address even if they forge the header.
+        // CF-Connecting-IP, which Cloudflare sets. The header is trusted only when OPENSTOCK_TRUST_PROXY=1 and the
+        // socket is loopback (cloudflared or a local reverse proxy). Direct connections are counted by socket address
+        // even if they forge the header.
         const socketAddress = req => req.socket?.remoteAddress || 'unknown';
         const isTrustedProxySocket = (address) => {
             const value = String(address || '');
@@ -123,14 +124,14 @@ function createApp({
         };
         const visitorOf = req => {
             const socket = socketAddress(req);
-            if (isTrustedProxySocket(socket)) return req.get('cf-connecting-ip') || req.ip || socket;
+            if (trustProxy && isTrustedProxySocket(socket)) return req.get('cf-connecting-ip') || req.ip || socket;
             return socket;
         };
         const apiLimit = createRateLimiter({ windowMs: 60_000, max: 240, keyOf: visitorOf });
         const writeLimit = createRateLimiter({ windowMs: 60_000, max: 20, keyOf: visitorOf });
         const directLimit = createRateLimiter({ windowMs: 60_000, max: 1200, keyOf: socketAddress });
         app.use('/api', (req, res, next) => {
-            const fromTrustedProxy = isTrustedProxySocket(socketAddress(req)) && Boolean(req.get('cf-connecting-ip'));
+            const fromTrustedProxy = trustProxy && isTrustedProxySocket(socketAddress(req)) && Boolean(req.get('cf-connecting-ip'));
             const direct = (cb) => (fromTrustedProxy ? cb() : directLimit(req, res, cb));
             return direct(() => {
                 if (['GET', 'HEAD'].includes(req.method)) return apiLimit(req, res, next);
@@ -183,7 +184,7 @@ function createApp({
         if (!app.locals.demoMode) return res.sendStatus(404);
         res.type('text/plain').sendFile(path.join(__dirname, 'ads.txt'));
     });
-    // The SPA shell is served below. AdSense loads only after the visitor accepts the consent banner.
+    // The SPA shell is served below. In demo mode the dashboard loads AdSense directly.
     app.use(express.static(path.join(__dirname, 'www'), { index: false }));
     app.locals.alpacaQuoteFeed = createAlpacaQuoteFeed({ app, now });
 

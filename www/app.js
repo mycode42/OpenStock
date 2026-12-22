@@ -9,7 +9,9 @@ import { createAlgoTrader } from './modules/algo-trader.js?v=3.6.1&progressive-h
 import { createSettings } from './modules/settings.js';
 import { createConfig } from './modules/config.js?v=3.6.1&demo-real=3&empty-watchlist=3';
 import { createAlgoUniverse } from './modules/algo-universe.js?cards=1&demo-mode=1&page-skeleton=1&api-diagnostics=1';
-import { mountAdSenseConsent } from './modules/adsense-consent.js?consent=1';
+import { loadDemoAdSense } from './modules/adsense.js';
+
+loadDemoAdSense();
 
 const state = createState();
 let pageLoadId = 0;
@@ -39,7 +41,7 @@ apiRequest('/demo-status').then(status => {
         if (banner) banner.hidden = false;
         const footerLink = document.getElementById('demo-version-footer');
         if (footerLink) footerLink.hidden = false;
-        mountAdSenseConsent();
+        loadDemoAdSense();
     }
     showStartupStatus(status);
 });
