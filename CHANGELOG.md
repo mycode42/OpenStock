@@ -2,6 +2,24 @@
 
 All notable changes to OpenStock, including the Algo Trader. Each release lists its dashboard changes and its Algo Trader changes.
 
+## Unreleased
+
+### Fixed
+
+- Demo Configure labels every order switch as a simulated order. Public demo visitors cannot persist edits in the shared database.
+- Weekly research profiles can be applied, and live weekly strategies read the applied weekly values from the untracked runtime settings overlay.
+- Kill running research still stops matching processes when there is no systemd user session.
+- Smart coordinator rule boxes keep whole words and a single column in the narrow panel.
+- Demo research rules show the filled strategy rules. AdSense loads only after the visitor accepts the consent banner.
+- The order guard refuses NaN or infinite quantities, prices, and notionals. Rate limiting trusts Cloudflare visitor headers only from loopback.
+- Version, changelog, and API docs match the 3.6.1 release.
+
+## 3.6.1 - 2026-12-06
+
+### Changed
+
+- README notes that Available Themes can be chosen from the website settings.
+
 ## 3.6.0 - 2026-12-02
 
 ### Added
@@ -118,7 +136,7 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 - Intraday holdings are closed after three sessions.
 - Replay speed: the market-store coverage summary is cached, the configuration is shared rather than copied on each call, and closes() is compiled with a Python fallback.
 - The configure page and its cards use the standard theme colours. The hover glow and lime tint are removed.
-- One data folder: `data/` at the repository root holds the Algo Trader's data, and `algo-trader/data` is a symlink to it. The four stale root files (`auth.json`, `preferences.json`, `server.log`, `server.pid`) moved to `data/root-legacy/` and were not read by any code. `data/demo/` stays where it was.
+- One data folder: `data/` at the repository root holds the Algo Trader's data. Git does not store `algo-trader/data`; `.gitignore` ignores that path. A deployed checkout may expose `algo-trader/data` as a symlink to `../data`, which is how the Python `DATA_DIR` reaches the same folder. The four stale root files (`auth.json`, `preferences.json`, `server.log`, `server.pid`) moved to `data/root-legacy/` and were not read by any code. `data/demo/` stays where it was.
 - The Algo Trader's README and `.env.example` are removed. Their setup is in `algo-trader/docs/setup.md`, its credits are in the root README, and the Theta and LLM settings are in the root `.env.example`. The subtree's MIT `LICENSE` stays, because the MIT terms require it.
 
 ## 3.3.0 - 2026-11-08

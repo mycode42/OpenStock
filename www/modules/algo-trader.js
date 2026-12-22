@@ -1,10 +1,10 @@
 import { apiRequest } from './api.js';
-import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.5.3&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1&page-skeleton=2&smart-positions=3&smart-stock-charts=3&smart-candidates=8&candidate-markers=1&yfinance-bars=1&live-setting-review=1&mobile-pair-review=1&growth-curve=1&demo-daily-checks=1&sgov-history=1';
-import { renderResearchPage } from './algo-trader/research-view.js?v=3.5.3&research-control=3&loading-mark=1&combined-equity-options=1';
+import { renderAccountLoading, renderAccountPage } from './algo-trader/account-view.js?v=3.6.1&progressive-history=1&config-removed=3&life-pl=1&loading-mark=1&smart-pullback=1&page-skeleton=2&smart-positions=3&smart-stock-charts=3&smart-candidates=8&candidate-markers=1&yfinance-bars=1&live-setting-review=1&mobile-pair-review=1&growth-curve=1&demo-daily-checks=1&sgov-history=1';
+import { renderResearchPage } from './algo-trader/research-view.js?v=3.6.1&research-control=3&loading-mark=1&combined-equity-options=1';
 import { renderSmartResearchPage } from './algo-trader/smart-research-view.js?candidate=4&smart-cash=1';
-import { mountResearchLab } from './algo-trader/research-lab.js?v=3.5.3&equity-runs=30';
-import { mountDataStatus } from './algo-trader/data-status.js?v=3.5.3&demo-samples=3&theta-key=1';
-import { renderMomentumPage } from './algo-trader/momentum-view.js?v=3.5.3&momentum=4&life-pl=1&loading-mark=1&page-skeleton=1';
+import { mountResearchLab } from './algo-trader/research-lab.js?v=3.6.1&equity-runs=30';
+import { mountDataStatus } from './algo-trader/data-status.js?v=3.6.1&demo-samples=3&theta-key=1';
+import { renderMomentumPage } from './algo-trader/momentum-view.js?v=3.6.1&momentum=4&life-pl=1&loading-mark=1&page-skeleton=1';
 import { shimmerLine } from './skeletons.js?shimmer=1';
 
 export function createAlgoTrader({ request, charts }) {

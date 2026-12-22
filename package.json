@@ -1,6 +1,6 @@
 {
   "name": "openstock",
-  "version": "3.5.3",
+  "version": "3.6.1",
   "description": "Alpaca-native stock dashboard and journal",
   "main": "server.js",
   "engines": {

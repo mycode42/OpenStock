@@ -38,6 +38,8 @@ Base URLs default to their Alpaca paper endpoints. Smart and Momentum each requi
 | **PORT** | 3000 | HTTP port. The server binds to 127.0.0.1 only. |
 | **TELEGRAM_BOT_TOKEN**, **TELEGRAM_CHAT_ID** | empty | Optional monitor-alert delivery. |
 | **OPENSTOCK_TRUST_PROXY** | unset | Set to 1 only behind a trusted reverse proxy that overwrites client-supplied X-Forwarded-Host and X-Forwarded-Proto. |
+| **OPENSTOCK_PUBLIC_DEMO** | unset | Set to 1 on the hosted demo so every mutating API call is refused and visitors cannot persist edits in the shared demo database. |
+| **OPENSTOCK_DEMO_MODE** | unset | Set to 1 to run the simulated demo against `data/demo/`. |
 | **ALGO_TRADER_ROOT** | ./algo-trader | Optional path override for the Algo Trader subtree. |
 
 The application has no user-login layer. Loopback-only listening is the default security boundary; restrict remote access with a private network or add a reviewed authentication layer at a trusted proxy.
