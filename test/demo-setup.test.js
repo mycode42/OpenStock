@@ -68,6 +68,8 @@ test('demo HTML defaults to Miami dark without overriding saved appearance', asy
 
     const demoHtml = await loadHtml(true);
     assert.match(demoHtml, /<html lang="en" data-demo="1">/);
+    assert.doesNotMatch(demoHtml, /adsbygoogle|pagead2\.googlesyndication\.com/);
+    assert.match(demoHtml, /id="adsense-consent"/);
     assert.deepEqual({ ...bootstrap(demoHtml, true) }, { demo: '1', theme: 'miami', colorMode: 'dark', themeMode: 'dark' });
     assert.deepEqual({ ...bootstrap(demoHtml, true, { 'openstock.theme': 'knot', 'openstock.colorMode': 'light' }) },
         { demo: '1', theme: 'knot', colorMode: 'light', themeMode: 'light' });

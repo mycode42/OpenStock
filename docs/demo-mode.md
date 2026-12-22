@@ -31,6 +31,8 @@ Once the app is running, check its current mode and missing setup through `GET /
 
 ## Hosted demo
 
-The public demo uses the same Yahoo historical market-data trial and simulated account/order behavior described above. Its operator may disable changes or research actions; it is not a private account and must not be used for credentials or real account data. Use the local simulator above for development and order-flow testing.
+The public demo uses the same Yahoo historical market-data trial and simulated account/order behavior described above. Visitors who reach it through Cloudflare, or from outside loopback, cannot persist alert, order, trade, or journal edits in the shared database. Set `OPENSTOCK_PUBLIC_DEMO=1` to make every demo write read-only, including from the local machine. Local `npm run demo` on loopback without a Cloudflare visitor header still accepts simulated order-flow edits. The hosted demo is not a private account and must not be used for credentials or real account data. Use the local simulator above for development and order-flow testing.
+
+Google ads on the demo load only after the visitor accepts the consent banner. Declining leaves the demo usable and does not load AdSense.
 
 ---

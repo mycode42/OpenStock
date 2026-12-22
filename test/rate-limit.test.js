@@ -67,3 +67,43 @@ test('visitors behind the tunnel are told apart by their forwarded visitor addre
     }
     assert.deepEqual(seen, [true, true]);
 });
+
+test('a forged Cloudflare visitor header is ignored unless the socket is loopback', () => {
+    const isTrustedProxySocket = (address) => {
+        const value = String(address || '');
+        return value === '127.0.0.1' || value === '::1' || value === '::ffff:127.0.0.1';
+    };
+    const visitorOf = req => {
+        const socket = req.socket?.remoteAddress || 'unknown';
+        if (isTrustedProxySocket(socket)) return req.get('cf-connecting-ip') || req.ip || socket;
+        return socket;
+    };
+    const limit = createRateLimiter({ windowMs: 1000, max: 1, now: () => 0, keyOf: visitorOf });
+    const forged = visitor => ({
+        ip: '198.51.100.9',
+        socket: { remoteAddress: '198.51.100.9' },
+        get: name => (name === 'cf-connecting-ip' ? visitor : undefined),
+    });
+    let first = false;
+    limit(forged('203.0.113.1'), fakeResponse(), () => { first = true; });
+    const second = fakeResponse();
+    let passed = false;
+    limit(forged('203.0.113.2'), second, () => { passed = true; });
+    assert.equal(first, true);
+    assert.equal(passed, false);
+    assert.equal(second.statusCode, 429);
+
+    const loopback = createRateLimiter({ windowMs: 1000, max: 1, now: () => 0, keyOf: visitorOf });
+    const seen = [];
+    for (const visitor of ['203.0.113.1', '203.0.113.2']) {
+        const req = {
+            ip: '127.0.0.1',
+            socket: { remoteAddress: '127.0.0.1' },
+            get: name => (name === 'cf-connecting-ip' ? visitor : undefined),
+        };
+        let ok = false;
+        loopback(req, fakeResponse(), () => { ok = true; });
+        seen.push(ok);
+    }
+    assert.deepEqual(seen, [true, true]);
+});

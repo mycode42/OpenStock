@@ -32,8 +32,6 @@ const { syncOpenOrders } = require('./lib/alpaca-orders');
 const { monitorPaths, createMonitorLogger, runMonitorCycle, startMonitorLoop } = require('./lib/monitor-cycle');
 
 const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'www', 'index.html'), 'utf8');
-const DEMO_ADSENSE_SNIPPET = `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8991457323732240"
-    crossorigin="anonymous"></script>`;
 
 function createApp({
     db: suppliedDb,
@@ -115,15 +113,25 @@ function createApp({
     if (app.locals.demoMode) {
         // Clients are counted by the forwarded address. A forwarded header can be forged by a client on this machine,
         // so every request is also counted by its socket address, which no header can change.
-        // Behind the Cloudflare tunnel every visitor reaches this server from 127.0.0.1, so visitors are told apart by
-        // CF-Connecting-IP, which Cloudflare sets. Direct connections have no such header, and are counted by socket address.
-        const visitorOf = req => req.get('cf-connecting-ip') || req.ip || req.socket?.remoteAddress || 'unknown';
+        // Behind the Cloudflare tunnel every visitor reaches this server from loopback, so visitors are told apart by
+        // CF-Connecting-IP, which Cloudflare sets. The header is trusted only when the socket is loopback (cloudflared
+        // or a local reverse proxy). Direct connections are counted by socket address even if they forge the header.
         const socketAddress = req => req.socket?.remoteAddress || 'unknown';
+        const isTrustedProxySocket = (address) => {
+            const value = String(address || '');
+            return value === '127.0.0.1' || value === '::1' || value === '::ffff:127.0.0.1';
+        };
+        const visitorOf = req => {
+            const socket = socketAddress(req);
+            if (isTrustedProxySocket(socket)) return req.get('cf-connecting-ip') || req.ip || socket;
+            return socket;
+        };
         const apiLimit = createRateLimiter({ windowMs: 60_000, max: 240, keyOf: visitorOf });
         const writeLimit = createRateLimiter({ windowMs: 60_000, max: 20, keyOf: visitorOf });
         const directLimit = createRateLimiter({ windowMs: 60_000, max: 1200, keyOf: socketAddress });
         app.use('/api', (req, res, next) => {
-            const direct = (cb) => (req.get('cf-connecting-ip') ? cb() : directLimit(req, res, cb));
+            const fromTrustedProxy = isTrustedProxySocket(socketAddress(req)) && Boolean(req.get('cf-connecting-ip'));
+            const direct = (cb) => (fromTrustedProxy ? cb() : directLimit(req, res, cb));
             return direct(() => {
                 if (['GET', 'HEAD'].includes(req.method)) return apiLimit(req, res, next);
                 return apiLimit(req, res, () => writeLimit(req, res, next));
@@ -150,13 +158,32 @@ function createApp({
         }
         next();
     });
+    // The hosted demo is shared. Visitors who are not on the local simulator must not persist edits
+    // into the shared database. Local `npm run demo` stays writable on loopback without a Cloudflare visitor header.
+    if (app.locals.demoMode) {
+        const publicDemoForced = String(process.env.OPENSTOCK_PUBLIC_DEMO || '').trim() === '1';
+        const isLoopbackSocket = (address) => {
+            const value = String(address || '');
+            return value === '127.0.0.1' || value === '::1' || value === '::ffff:127.0.0.1';
+        };
+        app.use('/api', (req, res, next) => {
+            if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+            if (req.path === '/refresh-prices') return next();
+            const socket = req.socket?.remoteAddress || '';
+            const publicVisitor = publicDemoForced || !isLoopbackSocket(socket) || Boolean(req.get('cf-connecting-ip'));
+            if (!publicVisitor) return next();
+            return res.status(409).json({
+                error: 'The public demo is read-only. Run npm run demo locally to try alerts, simulated orders, and journal edits.',
+            });
+        });
+    }
     // Compress only Algo Trader responses; preserve the existing API cache policy.
     app.use('/api/algo-trader', compression());
     app.get('/ads.txt', (req, res) => {
         if (!app.locals.demoMode) return res.sendStatus(404);
         res.type('text/plain').sendFile(path.join(__dirname, 'ads.txt'));
     });
-    // The SPA shell is served below so the demo can include its AdSense verification tag only.
+    // The SPA shell is served below. AdSense loads only after the visitor accepts the consent banner.
     app.use(express.static(path.join(__dirname, 'www'), { index: false }));
     app.locals.alpacaQuoteFeed = createAlpacaQuoteFeed({ app, now });
 
@@ -220,7 +247,7 @@ function createApp({
     app.get('/', (req, res) => {
         const html = INDEX_HTML
             .replace('<html lang="en">', app.locals.demoMode ? '<html lang="en" data-demo="1">' : '<html lang="en">')
-            .replace('<!-- demo-adsense -->', app.locals.demoMode ? DEMO_ADSENSE_SNIPPET : '');
+            .replace('<!-- demo-adsense -->', '');
         res.type('html').send(html);
     });
 
