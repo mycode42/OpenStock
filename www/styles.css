@@ -700,7 +700,8 @@ html[data-theme-mode="light"] .sys-high{color:#b91c1c}
   padding: 0.55rem 0.7rem;
 }
 #page-config .config-zone { min-width: 0; display: flex; align-items: center; gap: 0.5rem; }
-#page-config .config-zone-fields { flex-wrap: nowrap; }
+#page-config .config-zone-fields { flex-wrap: wrap; }
+#page-config .config-zone-fields .config-order-note { flex: 1 0 100%; }
 #page-config .config-zone-fields select { flex: 0 0 96px; width: 96px; height: 2.25rem; }
 #page-config .config-zone-fields .config-price-input,
 #page-config .config-zone-fields .config-percent-input { flex: 1 1 0; min-width: 0; }

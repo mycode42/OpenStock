@@ -25,6 +25,18 @@ test('expanded demo alert rows keep Simulated order and the budget from collidin
     assert.match(css, /#page-config \.config-real-order \{[^}]*min-width: max-content;/);
 });
 
+test('Configure price-alert order notes sit on their own full-width line below the inputs', () => {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'www', 'modules', 'config.js'), 'utf8');
+    const css = fs.readFileSync(path.join(__dirname, '..', 'www', 'styles.css'), 'utf8');
+    assert.match(source, /<small class="config-order-note">Order \$\{escapeHtml\(order\.status\)\}/);
+    assert.match(css, /#page-config \.config-zone-fields \{ flex-wrap: wrap; \}/);
+    assert.doesNotMatch(css, /#page-config \.config-zone-fields \{ flex-wrap: nowrap; \}/);
+    assert.match(css, /#page-config \.config-zone-fields \.config-order-note \{ flex: 1 0 100%; \}/);
+    assert.match(css, /#page-config \.config-percent-row \.config-zone-fields \.config-order-note \{ grid-column: 1 \/ -1; \}/);
+    assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*#page-config \.config-zone-fields \.config-order-note \{ grid-column: 1 \/ -1; \}/);
+    assert.match(css, /grid-template-columns: minmax\(0, 1fr\) 128px minmax\(22\.5rem, 392px\) 196px;/);
+});
+
 test('research entry and exit rules wrap in a single full-width column', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'www', 'styles.css'), 'utf8');
     assert.match(css, /\.lab-rules-grid\{display:grid;grid-template-columns:minmax\(0,1fr\);gap:1rem;font-size:\.9em\}/);

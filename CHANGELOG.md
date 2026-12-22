@@ -4,6 +4,12 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 
 ## Unreleased
 
+## 3.7.1 - 2026-12-22
+
+### Fixed
+
+- Configure price-alert rows keep an attached open-order note on its own full-width line below the side and price inputs, including desktop widths, so the note no longer wraps into a narrow column beside the fields.
+
 ## 3.7.0 - 2026-12-22
 
 ### Fixed
