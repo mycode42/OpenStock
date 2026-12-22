@@ -38,6 +38,20 @@ def test_limit_order_needs_a_positive_quantity_and_price():
         check_order({"symbol": "AAPL", "qty": "0", "type": "limit", "limit_price": "1"})
 
 
+def test_non_finite_quantity_price_or_notional_is_refused_before_any_broker_call():
+    for payload in (
+        {"symbol": "AAPL", "qty": "nan", "type": "limit", "limit_price": "10"},
+        {"symbol": "AAPL", "qty": "inf", "type": "limit", "limit_price": "10"},
+        {"symbol": "AAPL", "qty": "-inf", "type": "limit", "limit_price": "10"},
+        {"symbol": "AAPL", "qty": "1", "type": "limit", "limit_price": "nan"},
+        {"symbol": "AAPL", "qty": "1", "type": "limit", "limit_price": "inf"},
+        {"symbol": "AAPL", "notional": "nan"},
+        {"symbol": "AAPL", "notional": "inf"},
+    ):
+        with pytest.raises(ValueError, match="finite"):
+            check_order(payload)
+
+
 def test_cap_is_one_hundred_thousand_dollars():
     assert MAX_ORDER_USD == 100_000.0
 

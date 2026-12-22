@@ -5,14 +5,19 @@ Paper and live accounts are checked the same way.
 
 from __future__ import annotations
 
+import math
+
 MAX_ORDER_USD = 100_000.0
 
 
 def _number(value, name: str) -> float:
     try:
-        return float(value)
+        number = float(value)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"order {name} must be a number") from exc
+    if not math.isfinite(number):
+        raise ValueError(f"order {name} must be a finite number")
+    return number
 
 
 def check_order(payload: dict, *, multiplier: float = 1.0) -> None:
@@ -33,5 +38,7 @@ def check_order(payload: dict, *, multiplier: float = 1.0) -> None:
         value = abs(_number(payload["notional"], "notional"))
     if value is None:
         raise ValueError("order cannot be valued: it needs a limit price or a notional amount")
+    if not math.isfinite(value):
+        raise ValueError("order value must be a finite number")
     if value > MAX_ORDER_USD:
         raise ValueError(f"order value ${value:,.2f} exceeds the ${MAX_ORDER_USD:,.0f} per-order limit")
