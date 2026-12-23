@@ -4,6 +4,15 @@ All notable changes to OpenStock, including the Algo Trader. Each release lists 
 
 ## Unreleased
 
+## 3.7.2 - 2026-12-23
+
+### Fixed
+
+- README Algo Trader heading no longer promises consistent profits, and the PowerShell and Themes typos are corrected.
+- Saved Configure percentage-alert rows keep the drop/gain badge and from/target text readable at widths just above the stacked layout.
+- Journal Equity Curve date labels at phone width keep the last date without colliding with its neighbour.
+- CI installs the Theta dependency group with the other optional Algo Trader groups. Options research worker pools use spawn instead of fork, so pytest no longer warns about forking a multi-threaded process.
+
 ## 3.7.1 - 2026-12-22
 
 ### Fixed

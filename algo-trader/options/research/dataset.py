@@ -316,6 +316,23 @@ def _prepare_chain_index(index: int) -> tuple[OptionChain | None, str | None]:
         return None, f"{type(exc).__name__}: {exc}"
 
 
+def _init_chain_preparation_worker(observations, provider, underlying) -> None:
+    """Install batch state in spawn/forkserver workers; fork children already inherit it."""
+    _CHAIN_PREPARATION_CONTEXT.update({
+        "observations": observations,
+        "provider": provider,
+        "underlying": underlying,
+    })
+
+
+def _research_process_context():
+    """Prefer spawn so a threaded parent does not fork worker pools."""
+    methods = mp.get_all_start_methods()
+    if "spawn" in methods:
+        return mp.get_context("spawn")
+    return mp.get_context("fork" if "fork" in methods else methods[0])
+
+
 def _load_jsonl_parallel(
     source: Path,
     *,
@@ -500,7 +517,7 @@ def _events(raw: Any, *, as_of: datetime) -> tuple[ScheduledEvent, ...]:
 
 
 CHAIN_STORE_VERSION = "options-chain-store-v2"
-CHAIN_CACHE_DIR = ROOT / ".cache" / "options-chains"
+CHAIN_CACHE_DIR = Path(os.environ["OPENSTOCK_CHAIN_CACHE_DIR"]) if os.environ.get("OPENSTOCK_CHAIN_CACHE_DIR") else ROOT / ".cache" / "options-chains"
 CHAIN_PREPARATION_BATCH_SIZE = 16
 
 
@@ -640,14 +657,18 @@ def _load_historical_database_replay(
             batch_workers = min(requested_loader_workers, len(batch)) if fork_available else 1
             chain_worker_count = max(chain_worker_count, batch_workers)
             if batch_workers > 1:
+                observations_batch = [observation for observation, _ in batch]
                 _CHAIN_PREPARATION_CONTEXT.update({
-                    "observations": [observation for observation, _ in batch],
+                    "observations": observations_batch,
                     "provider": provider,
                     "underlying": target,
                 })
                 try:
                     with ProcessPoolExecutor(
-                        max_workers=batch_workers, mp_context=mp.get_context("fork"),
+                        max_workers=batch_workers,
+                        mp_context=_research_process_context(),
+                        initializer=_init_chain_preparation_worker,
+                        initargs=(observations_batch, provider, target),
                     ) as executor:
                         results = list(executor.map(_prepare_chain_index, range(len(batch)), chunksize=1))
                 finally:

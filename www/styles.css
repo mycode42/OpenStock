@@ -121,7 +121,7 @@ select option{background:#0a0a0a;color:var(--ui-text,#e0e1e5);padding:.4rem}
 .journal-chart-meta{display:flex;justify-content:space-between;align-items:flex-start;margin:.2rem 0 .3rem;padding:0 1.5% 0 5%;box-sizing:border-box;color:var(--ui-muted,#94a3b8);font-size:.72rem}.journal-chart-readout{display:flex;flex-direction:column;gap:.1rem}.journal-chart-detail{color:var(--ui-muted,#94a3b8);font-size:.65rem;line-height:1.1}.journal-chart-value{color:var(--ui-muted,#94a3b8)}.journal-chart-meta .history-change{font-size:inherit;font-weight:500}.journal-chart-controls .history-range{min-height:0;padding:.33rem .38rem;font-size:.65rem;font-weight:400}
 @media(max-width:640px){.journal-chart-header .journal-chart-control-groups{display:flex;gap:.4rem;margin-left:0;order:3;width:100%}.journal-chart-header .journal-chart-controls{display:grid;flex:1;grid-template-columns:repeat(3,minmax(0,1fr));width:auto;border-radius:.35rem}.journal-chart-header .journal-chart-controls[aria-label="Performance chart style"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.journal-equity-x-labels.daily-performance-labels span:nth-child(even){display:none}.journal-equity-x-labels.daily-performance-labels span:last-child{display:block}}
-@media(max-width:640px){.journal-equity-x-labels.equity-x-labels span:nth-child(even){display:none}.journal-equity-x-labels.equity-x-labels span:last-child{display:block}}
+@media(max-width:640px){.journal-equity-x-labels.equity-x-labels span:nth-child(even){display:none}.journal-equity-x-labels.equity-x-labels span:nth-last-child(2){display:none}.journal-equity-x-labels.equity-x-labels span:last-child{display:block}}
 @media(max-width:640px){.journal-kpi:nth-child(1){order:1}.journal-kpi:nth-child(2){order:2}.journal-kpi:nth-child(7){order:3}.journal-kpi:nth-child(8){order:4}.journal-kpi:nth-child(3){order:5}.journal-kpi:nth-child(4){order:6}.journal-kpi:nth-child(9){order:7}.journal-kpi:nth-child(10){order:8}.journal-kpi:nth-child(5){order:9}.journal-kpi:nth-child(6){order:10}.journal-kpi:nth-child(11){order:11}.journal-kpi:nth-child(12){order:12}}
 @media(max-width:640px){.journal-pagination{align-items:flex-start;flex-direction:column}.journal-pagination-actions{max-width:100%;flex-wrap:wrap}.journal-pagination-actions .btn{padding:.35rem .48rem}.journal-pagination-pages{gap:.15rem}}
 /* Trade pages take the theme colours; the base .btn-secondary colours are fixed. */
@@ -773,6 +773,10 @@ html[data-theme-mode="light"] .sys-high{color:#b91c1c}
 #page-config .config-price-input input,
 #page-config .config-percent-input input { height: 100%; width: 100%; min-width: 0; box-sizing: border-box; }
 #page-config .config-percent-row .config-zone-fields { grid-template-columns: minmax(0, 1fr) var(--amount-w); }
+/* Just above the stacked-row breakpoint the four-column grid leaves the saved percent description too narrow. */
+@media (max-width: 1199px) and (min-width: 1101px) {
+  #page-config .config-percent-row .config-zone-fields { grid-template-columns: minmax(0, 1fr); }
+}
 #page-config .config-percent-add .config-zone-fields select { flex: 0 0 var(--select-w); width: var(--select-w); }
 #page-config .config-action,
 #page-config .btn.config-action { height: var(--ctl-h); }

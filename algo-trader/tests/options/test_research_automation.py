@@ -3,12 +3,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from options.research import automation
-from options.research.dataset import OptionsResearchDataset, ResearchObservation
-
-
-class _PortfolioProvider:
-    def underlying_closes(self, underlying, *, as_of, sessions):
-        return []
 
 
 def _write_config(tmp_path, *, data_path, strategies=None):
@@ -79,28 +73,39 @@ def test_automation_runs_only_configured_strategy_modules(monkeypatch, tmp_path)
     assert report["replay_data_workers_used_by_strategy"] == {"llm_driven": 4}
 
 
-def test_portfolio_replay_loads_sqlite_symbols_in_a_bounded_worker_pool(monkeypatch, tmp_path):
-    paths = {symbol: tmp_path / "chains.sqlite3" for symbol in ("SPY", "AAPL")}
-    next(iter(paths.values())).write_bytes(b"fixture")
+def _sqlite_chain_store(path: Path, symbol: str) -> None:
+    from datetime import date, timedelta, timezone as tz
+    from options.research.history_store import OptionsHistoryStore
 
-    def fake_loader(path, *, underlying, workers, lazy_chains, **kwargs):
-        assert workers == 1
-        assert lazy_chains is True
-        observations = tuple(
-            ResearchObservation(
-                as_of=datetime(2026, 10, day, 20, tzinfo=timezone.utc),
-                underlying=underlying, spot=100.0, regime="range_bound",
-                volatility_state="normal", feed="historical", events=(),
-                equity_signals={}, event_recommendations={}, dividends={}, source_line=day,
-                chain_error="fixture chain",
-            )
-            for day in (26, 27)
-        )
-        return OptionsResearchDataset(
-            observations=observations, provider=_PortfolioProvider(), source_path=Path(path),
-            source_sha256=underlying, data_mode="historical_chains",
-            underlying_history={underlying: ()}, loading_parallelism={"chain_workers_used": 1},
-        )
+    store = OptionsHistoryStore(path)
+    snapshots = []
+    for day in (date(2026, 10, 26), date(2026, 10, 27), date(2026, 10, 28)):
+        as_of = datetime(day.year, day.month, day.day, 20, tzinfo=tz.utc)
+        expiration = (day + timedelta(days=30)).isoformat()
+        snapshots.append({
+            "underlying": symbol, "as_of": as_of.isoformat(), "spot": 100.0, "underlying_close": 100.0,
+            "feed": "sip", "regime": "range_bound", "volatility_state": "normal",
+            "contracts": [
+                {
+                    "symbol": f"{symbol}{day:%y%m%d}C00{strike}000", "underlying": symbol,
+                    "expiration_date": expiration, "type": "call", "strike_price": float(strike),
+                    "size": 100, "style": "american", "status": "active",
+                    "bid": 4.9, "ask": 5.1, "quote_at": as_of.isoformat(), "iv": 0.2,
+                }
+                for strike in (90, 100, 110)
+            ],
+        })
+    store.write_snapshots(symbol, "alpaca", snapshots, replace_source=False)
+
+
+def test_portfolio_replay_loads_sqlite_symbols_in_a_bounded_worker_pool(monkeypatch, tmp_path):
+    import options.research.dataset as dataset_module
+
+    monkeypatch.setenv("OPENSTOCK_CHAIN_CACHE_DIR", str(tmp_path / "chains"))
+    monkeypatch.setattr(dataset_module, "CHAIN_CACHE_DIR", tmp_path / "chains")
+    paths = {symbol: tmp_path / f"{symbol}.sqlite3" for symbol in ("SPY", "AAPL")}
+    for symbol, path in paths.items():
+        _sqlite_chain_store(path, symbol)
 
     seen = {}
 
@@ -109,7 +114,6 @@ def test_portfolio_replay_loads_sqlite_symbols_in_a_bounded_worker_pool(monkeypa
         seen["strategy_underlyings"] = kwargs["strategy_underlyings"]
         return {"metrics": {"trade_count": 0}, "trades": []}
 
-    monkeypatch.setattr(automation, "load_options_research_dataset", fake_loader)
     monkeypatch.setattr(automation, "simulate_options_strategy", fake_simulator)
     progress = []
     config = automation._read_json(automation.RESEARCH_DEFAULTS_PATH)

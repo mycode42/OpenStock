@@ -37,6 +37,14 @@ test('Configure price-alert order notes sit on their own full-width line below t
     assert.match(css, /grid-template-columns: minmax\(0, 1fr\) 128px minmax\(22\.5rem, 392px\) 196px;/);
 });
 
+test('saved percentage-alert rows keep the description readable just above the stacked layout', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'www', 'styles.css'), 'utf8');
+    assert.match(css, /@media \(max-width: 1199px\) and \(min-width: 1101px\) \{\s*#page-config \.config-percent-row \.config-zone-fields \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+    assert.match(css, /#page-config \.config-percent-row \.config-zone-fields \{ grid-template-columns: minmax\(0, 1fr\) var\(--amount-w\); \}/);
+    assert.match(css, /#page-config \.config-zone-order \{ display: grid; grid-template-columns: max-content minmax\(6\.75rem, 1fr\) minmax\(7\.4rem, 118px\); column-gap: 0\.75rem;/);
+    assert.match(css, /#page-config \.config-zone-fields \.config-order-note \{ flex: 1 0 100%; \}/);
+});
+
 test('research entry and exit rules wrap in a single full-width column', () => {
     const css = fs.readFileSync(path.join(__dirname, '..', 'www', 'styles.css'), 'utf8');
     assert.match(css, /\.lab-rules-grid\{display:grid;grid-template-columns:minmax\(0,1fr\);gap:1rem;font-size:\.9em\}/);

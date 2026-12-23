@@ -12,7 +12,7 @@
 See [Demo mode](docs/demo-mode.md) for the difference between the hosted demo and a local simulator.
 
 ## Quick start: Demo and Production run
-**runs on Linux, MacOS and Windows**
+**runs on Linux, macOS and Windows**
 
 For the web app, install Node.js 22 or newer and a C/C++ build toolchain for its native SQLite dependency. A complete production setup with the Algo Trader also needs Python 3.12–3.14 and Poetry 2.x. Automatic Algo Trader services are supported on Linux (systemd), macOS (launchd), and Windows through WSL 2.
 
@@ -40,7 +40,7 @@ npm ci
 npm start
 ```
 <br>
-**On Windows, install WSL 2 with an Ubuntu distribution before running the following powershelgl commands:** 
+**On Windows, install WSL 2 with an Ubuntu distribution before running the following PowerShell commands:**
 
 ```sh
 git clone https://github.com/mycode42/OpenStock.git
@@ -87,7 +87,7 @@ Orders are limit-only. The per-order notional cap is $100,000; live orders also 
 
 Telegram alerts are optional. Configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; the app runs its monitor cycle every 30 seconds, and `npm run monitor` can run one cycle manually.
 
-## Algo Trader is the core of OpenStock and generates consistent profits for you
+## Algo Trader
 
 **Momentum Account**
   <img width="1000" alt="Algo-trader-momentum" src="https://github.com/user-attachments/assets/18e238b3-6aeb-4956-99d0-e3251dacd42d" />
@@ -104,7 +104,7 @@ These are the three Algo Trader paper accounts. The Dashboard/manual account is 
 **Available Themes** <br>
 ***Choose your favorite design with the settings button in the top right***
 
-  <img width="1000" alt="Temes" src="https://github.com/user-attachments/assets/a21124a6-a294-47a8-bbe9-af162173262d" />
+  <img width="1000" alt="Themes" src="https://github.com/user-attachments/assets/a21124a6-a294-47a8-bbe9-af162173262d" />
 
 
 ## Page details: Features

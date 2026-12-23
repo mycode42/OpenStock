@@ -114,7 +114,8 @@ def _run_portfolio_replay(
             for symbol in loadable_symbols
         ]
         methods = mp.get_all_start_methods()
-        context = mp.get_context("fork" if "fork" in methods else "spawn")
+        # spawn avoids fork() in a parent that may already be multi-threaded; tasks are fully passed as arguments.
+        context = mp.get_context("spawn" if "spawn" in methods else "fork")
         with ProcessPoolExecutor(
             max_workers=min(workers, REPLAY_DATA_WORKER_CAP, len(tasks)),
             mp_context=context,

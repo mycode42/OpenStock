@@ -42,7 +42,7 @@ jobs:
       - name: Validate project and lock
         run: poetry check --lock
       - name: Install dependencies
-        run: poetry install --with ai,ml,research --no-interaction --no-ansi
+        run: poetry install --with ai,ml,research,theta --no-interaction --no-ansi
       - name: Build distributions
         run: poetry build
       - name: Run tests

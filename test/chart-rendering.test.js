@@ -305,3 +305,13 @@ test('journal chart modes use concise labels with no explanatory subtitle', () =
     assert.match(styles, /\.journal-equity-chart\{margin-bottom:10px\}\.journal-equity-x-labels\{bottom:-6px\}/);
     assert.doesNotMatch(journal, /journal-chart-scale|Hover or focus for/);
 });
+
+test('mobile equity-curve date labels keep the last date and drop the colliding neighbour', () => {
+    const journal = fs.readFileSync(path.join(root, 'www/modules/journal.js'), 'utf8');
+    const styles = fs.readFileSync(path.join(root, 'www/styles.css'), 'utf8');
+    assert.match(journal, /Array\.from\(\{ length: 12 \}/);
+    assert.match(journal, /journalDayMonthLabel\(new Date\(firstTime \+ timeRange \* ratio\)\.toISOString\(\)\)/);
+    assert.match(journal, /function journalDayMonthLabel\(value\) \{[\s\S]*toLocaleDateString\('en-GB', \{ day: 'numeric', month: 'short' \}\)/);
+    assert.doesNotMatch(journal.match(/function journalDayMonthLabel[^}]*\}/)[0], /Europe\/Berlin/);
+    assert.match(styles, /@media\(max-width:640px\)\{\.journal-equity-x-labels\.equity-x-labels span:nth-child\(even\)\{display:none\}\.journal-equity-x-labels\.equity-x-labels span:nth-last-child\(2\)\{display:none\}\.journal-equity-x-labels\.equity-x-labels span:last-child\{display:block\}\}/);
+});
